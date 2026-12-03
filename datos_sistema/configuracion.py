@@ -105,6 +105,11 @@ PATRON_COLOR_CIRCULOS = "white"
 #   "todas"         -> todas las poses de capturas_ordenadas/patron
 #   ["pose_08", ...] -> una lista explícita
 CALIBRACION_POSES: str | list[str] = "ultima_sesion"
+# Coeficientes de distorsión que se estiman (en cámara y proyector), modelo de OpenCV:
+#   2 -> solo radial k1, k2 (p1 = p2 = k3 = 0)
+#   4 -> k1, k2 más tangencial p1, p2 (como Traditional_StereoCalib.m: NRcoef = 2 + tangencial)
+#   5 -> k1, k2, p1, p2, k3
+CALIB_COEF_DISTORSION = 2
 # Control de calidad: una calibración nueva solo se pone en uso si lo cumple; si no, queda en el
 # historial marcada como rechazada y sigue la anterior (se puede forzar)
 CALIB_RMS_ESTEREO_MAX_PX = 1.5    # RMS estéreo máximo

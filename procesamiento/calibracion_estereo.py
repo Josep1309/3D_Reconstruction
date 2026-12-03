@@ -460,6 +460,19 @@ def puntos_desde_fases(info: dict, dir_fases: Path = cfg.DIR_RESULTADOS / "fases
     return {"poses": poses, "usadas": list(poses), "cam": cam, "proj": proj, "worldPoints": world, "faltan": faltan}
 
 
+def flags_distorsion(n: int | None = None) -> int:
+    """Flags de OpenCV para estimar solo `n` coeficientes de distorsión (2, 4 o 5)."""
+    n = int(cfg.CALIB_COEF_DISTORSION if n is None else n)
+    if n not in (2, 4, 5):
+        raise ValueError(f"CALIB_COEF_DISTORSION debe ser 2, 4 o 5 (es {n})")
+    flags = 0
+    if n < 5:
+        flags |= cv2.CALIB_FIX_K3
+    if n < 4:
+        flags |= cv2.CALIB_ZERO_TANGENT_DIST
+    return flags
+
+
 def ejecutar_calibracion_estereo(
     dir_fases: Path = cfg.DIR_RESULTADOS / "fases",
     dir_salida: Path = cfg.DIR_CALIBRACION,
@@ -554,8 +567,9 @@ def ejecutar_calibracion_estereo(
     cam_pts = [p.reshape(-1, 1, 2).astype(np.float32) for p in pts_cam]
     proj_pts = [p.reshape(-1, 1, 2).astype(np.float32) for p in pts_proj]
 
-    # En MATLAB: NRcoef = 2, SkewFlag = 0, EstimateTangentialDistortion = true -> (k1, k2, p1, p2)
-    flags_indep = cv2.CALIB_FIX_K3
+    # Distorsión: cfg.CALIB_COEF_DISTORSION coeficientes (2 = k1, k2; 4 = + p1, p2; 5 = + k3). En
+    # MATLAB eran 4: NRcoef = 2, SkewFlag = 0, EstimateTangentialDistortion = true
+    flags_indep = flags_distorsion()
     avance.paso("Calibrando la cámara y el proyector")
     rms_cam, k_cam, dist_cam, rvecs_cam, tvecs_cam = cv2.calibrateCamera(
         obj_pts, cam_pts, cam_size_wh, None, None, flags=flags_indep
@@ -575,7 +589,7 @@ def ejecutar_calibracion_estereo(
     # 2) Calibración conjunta (_J en Traditional_StereoCalib.m)
     rms_st_j, k_cam_j, dist_cam_j, k_proj_j, dist_proj_j, r_mat_j, t_vec_j, e_mat_j, f_mat_j = cv2.stereoCalibrate(
         obj_pts, cam_pts, proj_pts, k_cam.copy(), dist_cam.copy(), k_proj.copy(), dist_proj.copy(),
-        cam_size_wh, flags=cv2.CALIB_USE_INTRINSIC_GUESS | cv2.CALIB_FIX_K3,
+        cam_size_wh, flags=cv2.CALIB_USE_INTRINSIC_GUESS | flags_indep,
     )
 
     print("\n================ RESULTADOS DE CALIBRACIÓN ESTÉREO ================")
@@ -666,6 +680,7 @@ def ejecutar_calibracion_estereo(
         "pattern_size": list(pattern_size),
         "center_distance_mm": list(distancia_xy(center_distance)),
         "fringe_pitch": cfg.PERIODO,
+        "coef_distorsion": int(cfg.CALIB_COEF_DISTORSION),
         "cam_size_wh": list(cam_size_wh),
         "proj_size_wh": list(proj_size_wh),
         "rms_cam_px": float(rms_cam),

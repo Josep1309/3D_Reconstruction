@@ -34,6 +34,7 @@ import os
 import re
 import sys
 import threading
+import time
 import webbrowser
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -109,12 +110,13 @@ class Manejador(BaseHTTPRequestHandler):
             if url.path.startswith("/estatico/"):
                 return self._estatico(url.path.removeprefix("/estatico/"))
             if url.path == "/api/config":
-                return self._json(configuracion_por_defecto())
+                return self._json({**configuracion_por_defecto(), "arranque": ARRANQUE})
             if url.path == "/api/estado":
                 from datos_sistema import sesiones
 
                 return self._json({"ejecucion": ejecucion.estado(), "calibracion": resumen_calibracion(),
-                                   "poses": inventario(), "vigente": sesiones.info_vigente()})
+                                   "poses": inventario(), "vigente": sesiones.info_vigente(),
+                                   "codigo_nuevo": _firma_codigo() > CODIGO_AL_INICIO})
             if url.path == "/api/eventos":
                 return self._eventos()
             if url.path == "/api/vivo.jpg":
@@ -340,6 +342,11 @@ class Manejador(BaseHTTPRequestHandler):
                 montajes.fijar(str(self._cuerpo().get("id", "")))
                 threading.Timer(0.6, _reiniciar).start()
                 return self._json({"reinicia": True})
+            if url.path == "/api/reiniciar":  # tras actualizar el código (aviso «versión nueva»)
+                if ejecucion.estado()["ejecutando"]:
+                    raise RuntimeError("hay un proceso en curso: espera a que termine")
+                threading.Timer(0.6, _reiniciar).start()
+                return self._json({"reinicia": True})
             if url.path == "/api/procesos/renombrar":
                 from datos_sistema import archivos
 
@@ -558,10 +565,23 @@ class Manejador(BaseHTTPRequestHandler):
         self.wfile.flush()
 
 
+def _firma_codigo() -> float:
+    """Fecha del .py más reciente del proyecto: si cambia con el servidor abierto (git pull, una
+    edición), la interfaz avisa que hay que reiniciarlo para usar el código nuevo."""
+    archivos = [RAIZ / "pipeline.py", RAIZ / "verificar.py"]
+    for carpeta in ("interfaz", "procesamiento", "datos_sistema", "captura"):
+        archivos += (RAIZ / carpeta).glob("*.py")
+    return max((a.stat().st_mtime for a in archivos if a.exists()), default=0.0)
+
+
+CODIGO_AL_INICIO = _firma_codigo()
+ARRANQUE = time.time()  # distingue el servidor nuevo del viejo al reiniciar
+
+
 def _reiniciar() -> None:
-    """Vuelve a lanzar el servidor con los mismos argumentos (tras cambiar de montaje). La página
-    espera a que vuelva y se recarga; no se abre otro navegador."""
-    print("[INFO] Reiniciando el servidor para aplicar el montaje nuevo…", flush=True)
+    """Vuelve a lanzar el servidor con los mismos argumentos (tras cambiar de montaje o actualizar
+    el código). La página espera a que vuelva y se recarga; no se abre otro navegador."""
+    print("[INFO] Reiniciando el servidor…", flush=True)
     os.environ["TESIS_REINICIO"] = "1"
     if not compat.ES_WINDOWS:
         os.execv(sys.executable, [sys.executable, *sys.argv])

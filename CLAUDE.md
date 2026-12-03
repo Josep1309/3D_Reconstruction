@@ -231,6 +231,8 @@ Las etapas corren en un orden fijo desde `pipeline.py` (`ETAPAS`):
 - El tablero probablemente mide 15.0588 × 14.909 mm, no 15 × 15 (fx/fy de la cámara = 1.0098).
   `PATRON_DISTANCIA_MM` acepta `(dx, dy)`, pero sigue en 15.0 hasta que se mida físicamente.
 - Formato de calibración: `X_p = R·X_c + T` en mm, distorsión `[k1, k2, p1, p2, k3]` (OpenCV).
+  Se estiman `CALIB_COEF_DISTORSION` = 2 (solo k1, k2; p1 = p2 = k3 = 0), por decisión del usuario.
+  Con 4 (como MATLAB), el RMS estéreo era algo menor (0.46 contra 0.55 px).
   También se guardan `Kr1/Kt1/Kr2/Kt2` como en MATLAB.
 - El código y los mensajes están en español; mantenlo así.
 - `configurar_lightcrafter.py` necesita permisos sobre `/dev/hidrawX`, y la captura necesita

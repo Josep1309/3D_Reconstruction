@@ -874,7 +874,16 @@ fase es ~0.05 px en u y ~0.1–0.3 px en v.
 
 ### 12.4 Calibración con OpenCV — `ejecutar_calibracion_estereo(...)`
 
-Igual que `Traditional_StereoCalib.m` (2 coeficientes radiales y tangencial, sin skew):
+Como `Traditional_StereoCalib.m`, sin skew. La distorsión estimada la fija
+`CALIB_COEF_DISTORSION` (`configuracion.py`):
+- **2** (por defecto desde el 3-dic): solo radial, k1 y k2;
+- **4**: k1, k2, p1 y p2, como el script de MATLAB;
+- **5**: también k3.
+
+Con las 8 poses HDMI del 3-dic, pasar de 4 a 2 coeficientes subió el RMS estéreo de 0.46 a 0.55 px:
+menos parámetros ajustan peor las mismas poses, pero el modelo es más estable. Lo que decide es la
+planitud del plano de referencia. Las calibraciones guardan el número usado en su `.json`
+(`coef_distorsion`), y la pestaña Calibración lo muestra.
 
 0. **Selección de poses** (`sesiones_patron`, `seleccionar_poses`). Agrupa las poses del patrón
    por **proceso de captura**, el mismo agrupamiento del resto del sistema (§9.1). Se detectan los círculos en
@@ -885,8 +894,8 @@ Igual que `Traditional_StereoCalib.m` (2 coeficientes radiales y tangencial, sin
 
    En la interfaz es la opción **Poses del patrón** de *Ajustes → Calibración*. Por línea de
    comandos: `calibracion_estereo.py --poses todas` o `--poses pose_08 pose_09 …`.
-1. `calibrateCamera` de la cámara y del proyector **por separado** (`CALIB_FIX_K3` → k1, k2, p1,
-   p2).
+1. `calibrateCamera` de la cámara y del proyector **por separado**, con los flags de
+   `flags_distorsion()`: `CALIB_FIX_K3` y, con 2 coeficientes, también `CALIB_ZERO_TANGENT_DIST`.
 2. `stereoCalibrate` con los intrínsecos fijos → **`Estereo_TSC_0_2.npz`** (equivale a
    `estimateStereoBaseline`).
 3. `stereoCalibrate` refinando todo junto → **`Estereo_TSC_0_2_J.npz`**.
@@ -1532,6 +1541,15 @@ conectarlo, el aviso se va solo), y también al terminar cada proceso y al volve
 navegador. Durante una captura no se busca: la cámara está en uso. Solo detecta
 (`verificar.py --hardware`, ~1 s): no abre la cámara ni configura el proyector. El modo demo no
 necesita ninguno de los dos, así que el aviso se puede cerrar (✕).
+
+**Versión nueva.** Si el código cambia con la interfaz abierta (p. ej. tras `git pull`), aparece
+el aviso «Hay una versión nueva del programa» con el botón **Reiniciar la interfaz**: reinicia el
+servidor y recarga la página. Hasta entonces, el servidor sigue con el código con el que arrancó:
+lo nuevo de Python (datos que muestra una pestaña, rutas nuevas) no aparece. No se puede reiniciar
+con un proceso en curso.
+
+Las tarjetas de la izquierda (**Medir**, *Proceso por etapas*, *Calibración*) se pliegan con un
+clic en su título; *Medir* recuerda si la dejaste plegada.
 
 Ocho pestañas de pasos y tres aparte: **Sistema** (estado del equipo, lista de comprobación antes
 de medir y espacio en disco), **Archivos** y **Calibración**. Arriba a la derecha están el

@@ -278,7 +278,10 @@ function pintarParametrosCalib(d) {
   };
   const estereo = document.createElement("div");
   estereo.className = "ec-ptexto";
+  // coeficientes estimados: los del .json; en calibraciones viejas, los que no son cero
+  const nCoef = p.coef_distorsion ?? Math.max(...[p.camara, p.proyector].map((o) => (o.k3 ? 5 : o.p1 || o.p2 ? 4 : 2)));
   const items = [
+    [t("ec_p_coef"), t(`ec_p_coef_${nCoef}`)],
     [t("ec_p_base"), `${num(p.linea_base_mm, 2)} mm`],
     [t("ec_p_t"), `(${p.T.map((v) => num(v, 2)).join(", ")}) mm`],
     [t("ec_p_angulo"), `${num(p.angulo_deg, 2)}°`],

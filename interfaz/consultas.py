@@ -307,7 +307,7 @@ def errores_calibracion(variante: str = "independiente") -> dict:
                     "estereo": float(calib["rms_stereo"]) if "rms_stereo" in calib else info.get("rms_stereo_indep_px")},
             "cam_wh": [int(v) for v in calib.get("cam_size_wh", (1280, 1024))],
             "proj_wh": [int(v) for v in calib.get("proj_size_wh", (cfg.PROYECTOR_ANCHO, cfg.PROYECTOR_ALTO))],
-            "parametros": parametros_calibracion(calib),
+            "parametros": {**parametros_calibracion(calib), "coef_distorsion": info.get("coef_distorsion")},
             "completo": pts["completo"],
             "faltan": pts["faltan"],
             "poses": [{"pose": n, "usada": n in pts["usadas"], **sesiones.get(n, {}),

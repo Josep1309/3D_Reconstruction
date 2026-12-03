@@ -282,3 +282,14 @@ def _zip_con(archivos: dict) -> bytes:
         for nombre, datos in archivos.items():
             zf.writestr(nombre, datos)
     return salida.getvalue()
+
+
+def test_flags_de_distorsion():
+    import cv2
+
+    assert ce.flags_distorsion(2) == cv2.CALIB_FIX_K3 | cv2.CALIB_ZERO_TANGENT_DIST
+    assert ce.flags_distorsion(4) == cv2.CALIB_FIX_K3
+    assert ce.flags_distorsion(5) == 0
+    assert ce.flags_distorsion() == ce.flags_distorsion(cfg.CALIB_COEF_DISTORSION)
+    with pytest.raises(ValueError):
+        ce.flags_distorsion(3)

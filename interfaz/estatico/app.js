@@ -180,6 +180,7 @@ function refrescarEstado() {
       est.poses = d.poses;
       est.calib = d.calibracion;
       est.vigente = d.vigente;
+      pintarAvisoVersion(d.codigo_nuevo);
       pintarCalibracion(d.calibracion);
       pintarListaPoses();
       pintarSelectores();
@@ -858,18 +859,34 @@ async function cambiarMontaje(ev) {
   if (!confirm(t("montaje_confirmar", { m: nombre }))) { ev.target.value = actual; return; }
   try { await api("/api/montaje", { id: nuevo }); }
   catch (err) { alert(t("error_x", { m: err.message })); ev.target.value = actual; return; }
+  esperarReinicio((c) => c.montaje?.id === nuevo, t("montaje_reiniciando"));
+}
+
+// Espera a que el servidor vuelva (listo(config) = ya es el nuevo) y recarga la página
+function esperarReinicio(listo, texto) {
   document.body.classList.add("reiniciando");
-  agregarLog(t("montaje_reiniciando"));
-  // esperar a que el servidor vuelva con el montaje nuevo y recargar
+  agregarLog(texto);
   const inicio = Date.now();
   const probar = async () => {
     try {
       const c = await (await fetch("/api/config", { cache: "no-store" })).json();
-      if (c.montaje?.id === nuevo) return location.reload();
+      if (listo(c)) return location.reload();
     } catch { /* todavía reiniciando */ }
     if (Date.now() - inicio < 30000) setTimeout(probar, 700); else location.reload();
   };
   setTimeout(probar, 1200);
+}
+
+// Código actualizado con la interfaz abierta: aviso con botón para reiniciar el servidor
+function pintarAvisoVersion(nuevo) {
+  $("#aviso-version").classList.toggle("oculto", !nuevo || est.versionCerrada);
+  $("#aviso-version-reiniciar").disabled = !!est.ejec?.ejecutando;
+}
+async function reiniciarInterfaz() {
+  try { await api("/api/reiniciar", {}); }
+  catch (err) { alert(t("error_x", { m: err.message })); return; }
+  const antes = est.config.arranque;
+  esperarReinicio((c) => c.arranque !== antes, t("ver_reiniciando"));
 }
 
 // ⚙ Ajustes → Proyector: corre solo esa etapa
@@ -996,6 +1013,13 @@ async function iniciar() {
   });
   $("#b-detener").addEventListener("click", () => api("/api/detener", {}).catch((e) => agregarLog(`[ERROR] ${e.message}`)));
   $("#b-cerrar-previa").addEventListener("click", () => responder(""));
+  $("#aviso-version-reiniciar").addEventListener("click", reiniciarInterfaz);
+  $("#aviso-version-cerrar").addEventListener("click", () => { est.versionCerrada = true; pintarAvisoVersion(false); });
+  // «Medir» plegable: se recuerda si quedó cerrada
+  try { if (localStorage.getItem("medir_cerrado") === "1") $("#t-medir").open = false; } catch (_) { /* sin almacenamiento */ }
+  $("#t-medir").addEventListener("toggle", () => {
+    try { localStorage.setItem("medir_cerrado", $("#t-medir").open ? "0" : "1"); } catch (_) { /* sin almacenamiento */ }
+  });
   $("#aviso-error-cerrar").addEventListener("click", () => { est.errorCerrado = est.ejec.error; pintarAvisoError(est.ejec); });
   $("#aviso-error-manual").addEventListener("click", () => window.abrirManual?.($("#aviso-error-manual").dataset.seccion));
   iniciarRegistro();
