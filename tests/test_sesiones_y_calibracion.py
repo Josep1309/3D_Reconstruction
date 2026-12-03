@@ -201,3 +201,84 @@ def test_exportar_parametros_de_calibracion(tmp_path):
             ce.exportar_parametros(malo, tmp_path)
     with pytest.raises(FileNotFoundError):
         ce.exportar_parametros("no_existe", tmp_path)
+
+
+def _calibracion_falsa(carpeta, cam=(cfg.CAM_ANCHO, cfg.CAM_ALTO), proj=(cfg.PROYECTOR_ANCHO, cfg.PROYECTOR_ALTO),
+                       fecha="2026-01-01T12:00:00", desfase=0.0):
+    import numpy as np
+
+    carpeta.mkdir(parents=True, exist_ok=True)
+    np.savez(carpeta / "Estereo_TSC_0_2.npz", Ac=np.eye(3) * (2 + desfase), Ap=np.eye(3) * 3, dist_cam=np.zeros(5),
+             dist_proj=np.zeros(5), R=np.eye(3), T=np.array([[3.0], [4.0], [0.0]]), cam_size_wh=list(cam),
+             proj_size_wh=list(proj), fringe_pitch=cfg.PERIODO, rms_stereo=0.5, rms_cam=0.4, rms_proj=0.4)
+    (carpeta / "Estereo_TSC_0_2.json").write_text(json.dumps(
+        {"fecha": fecha, "poses": ["pose_00"], "rms_stereo_indep_px": 0.5}), encoding="utf-8")
+
+
+def test_paquete_de_calibracion_entre_equipos(tmp_path):
+    """Exportar en un equipo e importar en otro: llega al historial, se puede poner en uso, no se
+    duplica, y se rechaza si es de otro montaje."""
+    import io
+    import zipfile
+
+    origen, destino = tmp_path / "origen", tmp_path / "destino"
+    _calibracion_falsa(origen / "historial" / "20260101_120000")
+    ce.activar_calibracion("20260101_120000", origen)
+    contenido, nombre = ce.exportar_paquete(None, origen)  # la en uso: con el nombre de su copia del historial
+    assert nombre == f"calibracion_{cfg.MONTAJE}_20260101_120000.zip"
+    with zipfile.ZipFile(io.BytesIO(contenido)) as zf:
+        assert set(zf.namelist()) == {ce.PAQUETE_INFO, "Estereo_TSC_0_2.npz", "Estereo_TSC_0_2.json"}
+        assert json.loads(zf.read(ce.PAQUETE_INFO))["montaje"] == cfg.MONTAJE
+
+    # equipo nuevo, sin calibraciones: queda en el historial y, al activarla, en uso
+    c = ce.importar_paquete(contenido, destino, archivo=nombre)
+    assert c["id"] == "20260101_120000_importada" and not c["ya_existia"] and not c["activa"]
+    assert c["importada"]["archivo"] == nombre and c["poses"] == ["pose_00"]
+    assert not (destino / "Estereo_TSC_0_2.npz").exists()
+    c = ce.importar_paquete(contenido, destino, activar=True)  # la segunda vez no se duplica
+    assert c["ya_existia"] and c["activa"] and len(ce.listar_calibraciones(destino)) == 1
+    assert (destino / "Estereo_TSC_0_2.npz").read_bytes() == (origen / "Estereo_TSC_0_2.npz").read_bytes()
+    # sus poses no están en este equipo: la configuración vigente no se toca
+    assert "importada" in ce.usar_configuracion_de(c)
+
+    # un .zip hecho a mano con la carpeta de calibración (sin paquete_calibracion.json) también sirve
+    _calibracion_falsa(tmp_path / "a_mano" / "calib", desfase=1, fecha="2026-02-02T08:00:00")
+    zip_mano = io.BytesIO()
+    with zipfile.ZipFile(zip_mano, "w") as zf:
+        for f in (tmp_path / "a_mano" / "calib").iterdir():
+            zf.write(f, f"calib/{f.name}")
+    c = ce.importar_paquete(zip_mano.getvalue(), destino)
+    assert c["id"] == "20260202_080000_importada" and len(ce.listar_calibraciones(destino)) == 2
+
+    # rechazos: otro montaje, otra resolución, algo que no es una calibración
+    otro = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(contenido)) as zf, zipfile.ZipFile(otro, "w") as zo:
+        for n in zf.namelist():
+            datos = zf.read(n)
+            if n == ce.PAQUETE_INFO:
+                datos = json.dumps({**json.loads(datos), "montaje": "otro", "montaje_nombre": "Otro"}).encode()
+            zo.writestr(n, datos)
+    with pytest.raises(ValueError, match="montaje"):
+        ce.importar_paquete(otro.getvalue(), destino)
+    _calibracion_falsa(tmp_path / "chica", proj=(640, 480))
+    chica = io.BytesIO()
+    with zipfile.ZipFile(chica, "w") as zf:
+        zf.write(tmp_path / "chica" / "Estereo_TSC_0_2.npz", "Estereo_TSC_0_2.npz")
+    with pytest.raises(ValueError, match="640×480"):
+        ce.importar_paquete(chica.getvalue(), destino)
+    for malo in (b"no es un zip", _zip_con({"leeme.txt": b"hola"}), _zip_con({"Estereo_TSC_0_2.npz": b"roto"})):
+        with pytest.raises(ValueError):
+            ce.importar_paquete(malo, destino)
+    assert len(ce.listar_calibraciones(destino)) == 2
+    assert not list((destino / "historial").glob("*.tmp"))
+
+
+def _zip_con(archivos: dict) -> bytes:
+    import io
+    import zipfile
+
+    salida = io.BytesIO()
+    with zipfile.ZipFile(salida, "w") as zf:
+        for nombre, datos in archivos.items():
+            zf.writestr(nombre, datos)
+    return salida.getvalue()

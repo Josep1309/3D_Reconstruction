@@ -165,6 +165,8 @@ function pintarEjecucion(e) {
   if (rc.datos) pintarResumenRc();
   pintarPasos();
   if (!e.ejecutando) refrescarEstado();
+  if (!e.ejecutando && est.hwOcupado) buscarHardware(true);  // terminó: la cámara quedó libre
+  est.hwOcupado = !!e.ejecutando;
   if (!e.ejecutando && e3.esperando) { e3.esperando = false; cargarEscaneo(); }  // terminó de unir (360°)
 }
 
@@ -940,6 +942,7 @@ function redibujarTextos() {
   if (est.paso === "calibracion") { pintarErroresCalib(); pintarListaCalib(); }
   if (est.paso === "archivos") pintarArchivos();
   redibujarAjustes();
+  pintarHardware();
   if (!$("#n-vacio").classList.contains("oculto") && !est.visor?.n) $("#n-vacio").textContent = t("sin_nube");
   cargarPanel();  // recarga las figuras visibles (textos de escala y avisos en el nuevo idioma)
 }
@@ -976,6 +979,8 @@ async function iniciar() {
   $("#a-calib").addEventListener("change", () => { if (est.paso === "calibracion") cargarErroresCalib(); });
   $("#ec-elegir").addEventListener("change", actualizarBotonUsar);
   $("#ec-usar").addEventListener("click", usarCalibracion);
+  $("#ec-importar").addEventListener("click", () => { $("#ec-importar-archivo").value = ""; $("#ec-importar-archivo").click(); });
+  $("#ec-importar-archivo").addEventListener("change", (e) => importarCalibracion(e.target.files[0]));
   $("#b-ver-calib").addEventListener("click", () => mostrarPaso("calibracion"));
   await iniciarAjustes(c.parametros);  // después de fijar los selects con los valores de pipeline.py
   iniciarExposicion();
@@ -996,6 +1001,7 @@ async function iniciar() {
   iniciarRegistro();
   iniciarManual();
   iniciarSistema();
+  iniciarHardware();
   iniciarMedicion();
   iniciarRecalibrar();
   $("#b-previa").addEventListener("click", () =>

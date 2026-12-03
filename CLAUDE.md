@@ -33,7 +33,8 @@ de `recursos/Matlab_Codes/Codes/`, que son solo referencia y no se ejecutan. El 
   - en mensajes al usuario, `compat.PYTHON` / `compat.INSTALADOR` en vez de `.env/bin/python`;
   - *Detener* envía Ctrl+Break en Windows (grupo de procesos propio), y el cambio de montaje sale
     con código 3 para que el `.bat` reabra el servidor. Nada de esto se puede probar desde Linux.
-- `.env/bin/python verificar.py [--sin-hardware]` diagnostica la instalación. La guía de problemas
+- `.env/bin/python verificar.py [--sin-hardware]` diagnostica la instalación; `--hardware` solo
+  detecta cámara y proyector en JSON (cartel de la cabecera, `GET /api/hardware`, caché 15 s). La guía de problemas
   por etapa está en MANUAL.md §16 e instalación/PySpin en §20. Si agregas un error nuevo,
   documéntalo en la tabla de su etapa.
 - Pruebas: `.env/bin/python -m pytest` (≈ 2 s; `tests/`, con datos temporales vía
@@ -107,6 +108,10 @@ Las etapas corren en un orden fijo desde `pipeline.py` (`ETAPAS`):
     copia a `calibraciones/historial/<fecha>/`. Para usar otra:
     `calibracion_estereo.py --listar` / `--activar <fecha>`, o la pestaña Calibración de la
     interfaz (`POST /api/calibraciones/activar`).
+  - Entre equipos con el mismo montaje: `exportar_paquete` / `importar_paquete` (.zip con
+    `paquete_calibracion.json`; se rechaza si no coinciden montaje, resoluciones y período). Lo
+    importado va a `historial/<fecha>_importada/` y, sin sus poses en el equipo, no cambia la
+    configuración vigente.
   - Los diagnósticos pesados van a `resultados/calibracion/`. Las fases de `patron` solo se calculan si se calibra.
 - **Solo la configuración vigente** (`sesiones.py`, `SOLO_CONFIGURACION_ACTUAL = True`):
   `fase.listar_poses`, `fase.cargar_fases_categoria`, la reconstrucción y la interfaz filtran a

@@ -19,6 +19,8 @@
     </div>
   </div>
   <div class="estado-global">
+    <button id="chip-camara" type="button" class="chip chip-hw chip-inactivo"><i></i><b data-i18n="hw_camara">Cámara</b></button>
+    <button id="chip-proyector" type="button" class="chip chip-hw chip-inactivo"><i></i><b data-i18n="hw_proyector">Proyector</b></button>
     <span id="chip-calib" class="chip" data-i18n-title="chip_calib_title" title="Calibración en uso">—</span>
     <span id="chip-estado" class="chip chip-inactivo"><i></i><b>Inactivo</b></span>
     <button id="b-manual" type="button" class="boton-icono" data-i18n-title="manual" data-i18n-aria="manual" title="Manual" aria-label="Manual">
@@ -34,6 +36,12 @@
     </div>
   </div>
 </header>
+
+<section id="aviso-hw" class="aviso-hw oculto" role="status">
+  <div><b id="aviso-hw-titulo"></b><ul id="aviso-hw-lista"></ul></div>
+  <button type="button" id="aviso-hw-reintentar" data-i18n="hw_reintentar">Volver a buscar</button>
+  <button type="button" id="aviso-hw-cerrar" class="boton-icono" data-i18n-aria="cerrar" aria-label="Cerrar">✕</button>
+</section>
 
 <div class="disposicion">
   <!-- ===================== PANEL DE CONTROL ===================== -->
@@ -650,9 +658,18 @@
         <button id="ec-usar" class="primario" data-i18n="ec_usar">Usar esta calibración</button>
         <a id="ec-exportar" class="boton" download hidden data-i18n="ec_exportar" data-i18n-title="ec_exportar_title"
            title="Descarga la cámara y el proyector de la calibración elegida en formato SL_TSC">Exportar parámetros .json</a>
+        <a id="ec-paquete" class="boton" download hidden data-i18n="ec_paquete" data-i18n-title="ec_paquete_title"
+           title="Descarga la calibración elegida en un .zip para instalarla en otro equipo con el mismo montaje">Exportar para otro equipo (.zip)</a>
+        <button id="ec-importar" type="button" data-i18n="ec_importar" data-i18n-title="ec_importar_title"
+           title="Instala una calibración exportada desde otro equipo (.zip). Debe ser del mismo montaje">Importar calibración…</button>
+        <input id="ec-importar-archivo" type="file" accept=".zip,application/zip" hidden>
         <div id="ec-origen" class="ec-origen"></div>
       </div>
       <div id="ec-resumen" class="ec-resumen"></div>
+      <details id="ec-param" class="tarjeta ec-param" open>
+        <summary><b data-i18n="ec_param">Parámetros de la calibración</b> <small id="ec-param-var"></small></summary>
+        <div id="ec-param-cuerpo"></div>
+      </details>
       <p id="ec-aviso" class="ec-aviso oculto" role="alert"></p>
       <figure class="ec-figura">
         <figcaption>

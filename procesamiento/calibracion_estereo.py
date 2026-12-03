@@ -25,8 +25,10 @@ Ejemplo de uso:
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import shutil
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -775,6 +777,7 @@ def listar_calibraciones(dir_calibracion: Path = cfg.DIR_CALIBRACION) -> list[di
             "linea_base_mm": info.get("linea_base_mm"),
             "poses_info": _origen_poses(info),
             "seleccion": info.get("seleccion"),
+            "importada": info.get("importada"),
             "control": info.get("control_calidad") or {"aprobada": not control_calidad(info), "motivos": control_calidad(info)},
             "activa": contenido_activo is not None and (carpeta / "Estereo_TSC_0_2.npz").read_bytes() == contenido_activo
                       and (json_activo is None or not (carpeta / "Estereo_TSC_0_2.json").exists()
@@ -839,9 +842,13 @@ def _origen_poses(info: dict) -> list[dict]:
 
 def usar_configuracion_de(calib: dict) -> str:
     """Pone en uso la configuración de la que salió una calibración: su selección manual de poses,
-    si se calibró así, o el proceso de captura de sus poses del patrón. Devuelve una descripción."""
+    si se calibró así, o el proceso de captura de sus poses del patrón. Devuelve una descripción.
+
+    Una calibración importada de otro equipo no trae sus poses: la configuración no se toca."""
     from datos_sistema import sesiones
 
+    if calib.get("importada") and not any(p.get("existe") for p in calib.get("poses_info", [])):
+        return "la que estaba (calibración importada: sus capturas no están en este equipo)"
     if calib.get("seleccion"):
         sesiones.fijar_seleccion(calib["seleccion"])
         return "la selección manual con la que se calibró"
@@ -883,6 +890,134 @@ def activar_calibracion(ident: str, dir_calibracion: Path = cfg.DIR_CALIBRACION)
             (dir_calibracion / nombre).unlink(missing_ok=True)
     print(f"[OK] Calibración en uso: {ident}")
     return next(c for c in listar_calibraciones(dir_calibracion) if c["id"] == ident)
+
+
+# ------------------------------------------------------------------------------
+# Paquete .zip: llevar una calibración a otro equipo con el mismo montaje
+# ------------------------------------------------------------------------------
+
+PAQUETE_INFO = "paquete_calibracion.json"
+_CLAVES_NPZ = ("Ac", "Ap", "dist_cam", "dist_proj", "R", "T", "cam_size_wh", "proj_size_wh")
+_MAX_MIEMBRO = 64 * 1024 * 1024
+
+
+def _carpeta_calibracion(ident: str | None, dir_calibracion: Path) -> Path:
+    if not ident:
+        return dir_calibracion
+    if not compat.nombre_seguro(ident):
+        raise ValueError(f"calibración inválida: {ident!r}")
+    return dir_calibracion / "historial" / ident
+
+
+def exportar_paquete(ident: str | None = None, dir_calibracion: Path = cfg.DIR_CALIBRACION) -> tuple[bytes, str]:
+    """La calibración `historial/<ident>/` (None = la en uso) en un .zip con sus archivos y el
+    montaje del que es. Devuelve (contenido, nombre de archivo sugerido)."""
+    carpeta = _carpeta_calibracion(ident, dir_calibracion)
+    if not (carpeta / "Estereo_TSC_0_2.npz").exists():
+        raise FileNotFoundError(f"No existe la calibración {ident or 'en uso'} en {dir_calibracion}")
+    if not ident:  # la en uso: con el nombre de su copia del historial, si la tiene
+        ident = next((c["id"] for c in listar_calibraciones(dir_calibracion) if c["activa"]), None)
+    with np.load(carpeta / "Estereo_TSC_0_2.npz") as z:
+        tam_cam, tam_proj = z["cam_size_wh"].tolist(), z["proj_size_wh"].tolist()
+    info = {"formato": 1, "montaje": cfg.MONTAJE, "montaje_nombre": cfg.MONTAJE_INFO["nombre"],
+            "id": ident or datetime.now().strftime("%Y%m%d_%H%M%S"), "exportado": datetime.now().isoformat(timespec="seconds"),
+            "cam_size_wh": tam_cam, "proj_size_wh": tam_proj, "periodo_px": cfg.PERIODO}
+    salida = io.BytesIO()
+    with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(PAQUETE_INFO, json.dumps(info, indent=2, ensure_ascii=False))
+        for nombre in ARCHIVOS_CALIBRACION:
+            if (carpeta / nombre).exists():
+                zf.write(carpeta / nombre, nombre)
+    return salida.getvalue(), f"calibracion_{cfg.MONTAJE}_{info['id']}.zip"
+
+
+def _comprobar_montaje(info: dict, z) -> None:
+    """La calibración debe ser del montaje en uso: mismo montaje (si el paquete lo dice), mismas
+    resoluciones de cámara y proyector y mismo período de franjas."""
+    if info.get("montaje") and info["montaje"] != cfg.MONTAJE:
+        raise ValueError(f"La calibración es del montaje «{info.get('montaje_nombre') or info['montaje']}» y el montaje en "
+                         f"uso es «{cfg.MONTAJE_INFO['nombre']}»: cambia el montaje (pestaña Medir) e impórtala de nuevo.")
+    cam, proj = tuple(int(v) for v in z["cam_size_wh"]), tuple(int(v) for v in z["proj_size_wh"])
+    if proj != (cfg.PROYECTOR_ANCHO, cfg.PROYECTOR_ALTO):
+        raise ValueError(f"La calibración es de un proyector de {proj[0]}×{proj[1]} y el montaje en uso tiene "
+                         f"{cfg.PROYECTOR_ANCHO}×{cfg.PROYECTOR_ALTO}: no es de este montaje.")
+    if cam != (cfg.CAM_ANCHO, cfg.CAM_ALTO):
+        raise ValueError(f"La calibración es de imágenes de cámara de {cam[0]}×{cam[1]} y el montaje en uso captura "
+                         f"{cfg.CAM_ANCHO}×{cfg.CAM_ALTO}: no es de este montaje.")
+    if "fringe_pitch" in z.files and int(z["fringe_pitch"]) != cfg.PERIODO:
+        raise ValueError(f"La calibración se hizo con franjas de {int(z['fringe_pitch'])} px y el montaje en uso usa "
+                         f"{cfg.PERIODO} px.")
+
+
+def importar_paquete(datos: bytes, dir_calibracion: Path = cfg.DIR_CALIBRACION, activar: bool = False,
+                     archivo: str = "") -> dict:
+    """Agrega al historial la calibración de un .zip (de `exportar_paquete`, o la carpeta de
+    calibración comprimida a mano) y, si `activar`, la pone en uso.
+
+    Se rechaza si no es del montaje en uso. Si ya estaba en el historial, no se duplica. Devuelve
+    su entrada de `listar_calibraciones` más `ya_existia`."""
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(datos))
+    except zipfile.BadZipFile as exc:
+        raise ValueError("El archivo no es un .zip de calibración") from exc
+    with zf:
+        # cada archivo conocido, en la ruta menos profunda (el .zip puede traer una carpeta adentro)
+        miembros: dict[str, zipfile.ZipInfo] = {}
+        for m in sorted(zf.infolist(), key=lambda m: m.filename.count("/")):
+            base = m.filename.rsplit("/", 1)[-1]
+            if not m.is_dir() and base in (*ARCHIVOS_CALIBRACION, PAQUETE_INFO) and base not in miembros \
+                    and "historial/" not in m.filename:
+                if m.file_size > _MAX_MIEMBRO:
+                    raise ValueError(f"{base} es demasiado grande para ser una calibración")
+                miembros[base] = m
+        if "Estereo_TSC_0_2.npz" not in miembros:
+            raise ValueError("El .zip no contiene Estereo_TSC_0_2.npz: no es una calibración de este sistema")
+        contenido = {base: zf.read(m) for base, m in miembros.items()}
+    try:
+        info = json.loads(contenido.pop(PAQUETE_INFO, b"{}"))
+        resumen = json.loads(contenido["Estereo_TSC_0_2.json"]) if "Estereo_TSC_0_2.json" in contenido else {}
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError(f"El .zip tiene un .json dañado: {exc}") from exc
+    try:
+        with np.load(io.BytesIO(contenido["Estereo_TSC_0_2.npz"]), allow_pickle=False) as z:
+            faltan = [k for k in _CLAVES_NPZ if k not in z.files]
+            if faltan:
+                raise ValueError(f"Estereo_TSC_0_2.npz no es una calibración completa (faltan {', '.join(faltan)})")
+            _comprobar_montaje(info, z)
+            if not resumen:  # sin el .json: lo mínimo para listarla
+                resumen = {"fecha": None, "poses": [], "cam_size_wh": z["cam_size_wh"].tolist(),
+                           "proj_size_wh": z["proj_size_wh"].tolist(),
+                           **{clave: float(z[k]) for clave, k in (("rms_cam_px", "rms_cam"), ("rms_proj_px", "rms_proj"),
+                                                                  ("rms_stereo_indep_px", "rms_stereo")) if k in z.files}}
+    except (OSError, zipfile.BadZipFile, EOFError) as exc:
+        raise ValueError(f"Estereo_TSC_0_2.npz dañado: {exc}") from exc
+
+    historial = dir_calibracion / "historial"
+    for c in listar_calibraciones(dir_calibracion):  # ¿ya estaba? (misma calibración, mismo .npz)
+        if (historial / c["id"] / "Estereo_TSC_0_2.npz").read_bytes() == contenido["Estereo_TSC_0_2.npz"]:
+            elegida = activar_calibracion(c["id"], dir_calibracion) if activar and not c["activa"] else c
+            return {**elegida, "ya_existia": True}
+
+    base = str(info.get("id") or (resumen.get("fecha") or "").replace("-", "").replace(":", "").replace("T", "_")
+               or datetime.now().strftime("%Y%m%d_%H%M%S"))
+    base = (base if compat.nombre_seguro(base) else datetime.now().strftime("%Y%m%d_%H%M%S")) + "_importada"
+    ident, k = base, 2
+    while (historial / ident).exists():
+        ident, k = f"{base}_{k}", k + 1
+    resumen["importada"] = {"archivo": Path(archivo).name if archivo else None,
+                            "fecha": datetime.now().isoformat(timespec="seconds"),
+                            "montaje": info.get("montaje") or cfg.MONTAJE, "id_original": info.get("id")}
+    contenido["Estereo_TSC_0_2.json"] = json.dumps(resumen, indent=2, ensure_ascii=False).encode()
+    tmp = historial / (ident + ".tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    for nombre, datos_archivo in contenido.items():
+        (tmp / nombre).write_bytes(datos_archivo)
+    compat.reemplazar(tmp, historial / ident)
+    print(f"[OK] Calibración importada al historial: {ident}")
+    if activar:
+        return {**activar_calibracion(ident, dir_calibracion), "ya_existia": False}
+    return {**next(c for c in listar_calibraciones(dir_calibracion) if c["id"] == ident), "ya_existia": False}
 
 
 def _parametros(k_cam, dist_cam, k_proj, dist_proj, r_mat, t_vec, e_mat, f_mat) -> dict:
@@ -964,6 +1099,12 @@ def main() -> None:
     parser.add_argument("--listar", action="store_true", help="Lista las calibraciones del historial y sale")
     parser.add_argument("--activar", metavar="FECHA",
                         help="Pone en uso la calibración historial/FECHA (p. ej. 20261124_122125) y sale")
+    parser.add_argument("--exportar", nargs="?", const="", metavar="FECHA",
+                        help="Guarda la calibración en uso (o historial/FECHA) en un .zip para otro equipo y sale")
+    parser.add_argument("--zip", type=Path, default=None, metavar="RUTA",
+                        help="Con --exportar: archivo o carpeta de destino (por defecto, la carpeta actual)")
+    parser.add_argument("--importar", type=Path, metavar="ZIP",
+                        help="Agrega al historial la calibración de un .zip (del mismo montaje), la pone en uso y sale")
     parser.add_argument("--tipo-patron", default=cfg.PATRON_TIPO, choices=["symmetric", "asymmetric"])
     args = parser.parse_args()
     if args.listar:
@@ -971,6 +1112,17 @@ def main() -> None:
             print(f"  {'*' if c['activa'] else ' '} {c['id']}  {len(c['poses']):2d} poses  "
                   f"estéreo {c['rms_stereo_px'] or float('nan'):6.3f} px  ({c['criterio']})")
         print("  (* = en uso; para cambiarla: --activar FECHA)")
+        return
+    if args.exportar is not None:
+        contenido, nombre = exportar_paquete(args.exportar or None, args.salida)
+        destino = args.zip / nombre if args.zip and args.zip.is_dir() else args.zip or Path(nombre)
+        destino.write_bytes(contenido)
+        print(f"[OK] Calibración guardada en {destino.resolve()}")
+        return
+    if args.importar:
+        elegida = importar_paquete(args.importar.read_bytes(), args.salida, activar=True, archivo=args.importar.name)
+        print(f"[OK] Calibración en uso: {elegida['id']}" + (" (ya estaba en el historial)" if elegida["ya_existia"] else ""))
+        print(f"[OK] Configuración vigente: {usar_configuracion_de(elegida)}")
         return
     if args.activar:
         elegida = activar_calibracion(args.activar, args.salida)

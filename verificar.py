@@ -343,12 +343,100 @@ def verificar_interfaz(puerto: int = 8000) -> None:
             informar("ok", f"Puerto {puerto} libre: {compat.PYTHON} interfaz/servidor.py")
 
 
+def estado_hardware() -> dict:
+    """Comprobación rápida para el cartel de la interfaz: ¿están conectados la cámara y el
+    proyector del montaje en uso? Solo detecta (no abre la cámara ni configura el proyector).
+
+    Cada uno: {"estado": "ok" | "aviso" | "error", "texto", "solucion"}."""
+    from datos_sistema import ajustes
+    from datos_sistema import configuracion as cfg
+
+    try:  # los mismos de la interfaz (p. ej. HDMI_PANTALLA fijada en ⚙)
+        ajustes.aplicar_guardados()
+    except Exception:  # noqa: BLE001
+        pass
+
+    def r(estado: str, texto: str, solucion: str = "") -> dict:
+        return {"estado": estado, "texto": texto, "solucion": solucion}
+
+    # --- cámara: enumerar con PySpin, sin Init (no compite con otro programa que la tenga abierta)
+    try:
+        import PySpin  # noqa: N813
+    except Exception:  # noqa: BLE001
+        camara = r("error", "PySpin no está instalado: no se puede capturar",
+                   r"instalar.bat -PySpin <archivo.whl>" if compat.ES_WINDOWS else "./instalar.sh --pyspin <archivo.whl>")
+    else:
+        sistema = camaras = None
+        try:
+            sistema = PySpin.System.GetInstance()
+            camaras = sistema.GetCameras()
+            if camaras.GetSize() == 0:
+                camara = r("error", "No se detecta la cámara", "Revisa el cable USB3 (puerto azul) y la alimentación.")
+            else:
+                mapa = camaras.GetByIndex(0).GetTLDeviceNodeMap()
+                modelo = PySpin.CStringPtr(mapa.GetNode("DeviceModelName"))
+                serie = PySpin.CStringPtr(mapa.GetNode("DeviceSerialNumber"))
+                camara = r("ok", (modelo.GetValue() if PySpin.IsReadable(modelo) else "Cámara FLIR")
+                           + (f" (serie {serie.GetValue()})" if PySpin.IsReadable(serie) else ""))
+        except Exception as exc:  # noqa: BLE001
+            camara = r("aviso", f"Error al buscar la cámara: {exc}", "Cierra SpinView u otro programa que la use.")
+        finally:
+            if camaras is not None:
+                camaras.Clear()
+            if sistema is not None:
+                sistema.ReleaseInstance()
+
+    # --- proyector del montaje en uso
+    if cfg.MONTAJE_INFO["proyeccion"] == "hdmi":
+        from captura import proyector_hdmi as ph
+
+        tam = f"{cfg.PROYECTOR_ANCHO}×{cfg.PROYECTOR_ALTO}"
+        if cfg.HDMI_PANTALLA and cfg.HDMI_PANTALLA != "auto":
+            proyector = r("ok", f"Pantalla en la posición fija {cfg.HDMI_PANTALLA} (HDMI_PANTALLA)")
+        else:
+            lista = ph.pantallas()
+            exacta = [p for p in lista if (p["ancho"], p["alto"]) == (cfg.PROYECTOR_ANCHO, cfg.PROYECTOR_ALTO)]
+            otras = [p for p in lista if not p["principal"]]
+            if exacta:
+                proyector = r("ok", f"Pantalla {exacta[0]['nombre']} a {tam}")
+            elif otras:
+                proyector = r("aviso", f"Pantalla {otras[0]['nombre']} a {otras[0]['ancho']}×{otras[0]['alto']}, no a {tam}",
+                              "Ajusta la resolución del proyector en la configuración de pantallas.")
+            else:
+                proyector = r("error", f"No se detecta el proyector como segunda pantalla ({tam})",
+                              "Conéctalo por HDMI, enciéndelo y ponlo como pantalla EXTENDIDA (no duplicada).")
+    else:
+        from captura import configurar_lightcrafter as lcr
+
+        try:
+            if compat.ES_WINDOWS:
+                lcr._HidApi.buscar()
+                proyector = r("ok", "LightCrafter conectado por USB")
+            else:
+                ruta = lcr.LightCrafter4500._buscar_hidraw()
+                proyector = (r("ok", f"LightCrafter conectado por USB ({ruta})") if os.access(ruta, os.R_OK | os.W_OK)
+                             else r("aviso", f"LightCrafter en {ruta}, pero sin permisos", "./instalar.sh --udev"))
+        except FileNotFoundError:
+            proyector = r("error", "No se detecta el LightCrafter por USB", "Conecta el cable mini-USB y enciéndelo.")
+        except ImportError:
+            proyector = r("error", "Falta hidapi para el LightCrafter", f"{compat.PYTHON} -m pip install hidapi")
+    return {"camara": camara, "proyector": proyector, "montaje": cfg.MONTAJE,
+            "proyeccion": cfg.MONTAJE_INFO["proyeccion"]}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--sin-hardware", action="store_true", help="No intenta detectar la cámara ni el proyector")
     parser.add_argument("--json", action="store_true", help="Solo imprime el resultado en JSON (para la interfaz)")
+    parser.add_argument("--hardware", action="store_true",
+                        help="Solo detecta la cámara y el proyector, en JSON (cartel de estado de la interfaz)")
     args = parser.parse_args()
     compat.consola_utf8()
+    if args.hardware:
+        import json
+
+        print(json.dumps(estado_hardware(), ensure_ascii=False))
+        return
     con_hw = not args.sin_hardware
     if args.json:
         import contextlib

@@ -1308,6 +1308,8 @@ corresponde. Cada subsección es una tabla de **síntoma → causa probable → 
 | Una pose marcada `<-- no coherente con la línea base` | Esa pose es de otro montaje, o tiene malas correspondencias | Si no se usó (otra sesión), es lo esperado. Si se usó, quítala (§9, cómo excluir) y recalibra |
 | Escala global incorrecta (objetos más grandes o más pequeños) | Tamaño real del tablero distinto de 15 mm | Mide el tablero y ajusta `PATRON_DISTANCIA_MM` (§12.6) |
 | Quiero volver a la calibración anterior o usar otra | — | Pestaña **Calibración** → *Usar esta calibración*, o `calibracion_estereo.py --activar <fecha>` (§20.5) |
+| «La calibración es del montaje … y el montaje en uso es …» al importar | El .zip viene de otro montaje | Elige ese montaje en la pestaña Medir e impórtala de nuevo; si el montaje es otro de verdad, recalibra |
+| «La calibración es de un proyector de …» / «…de imágenes de cámara de …» al importar | Resolución distinta de la del montaje en uso (otro proyector, o la cámara con otra ROI) | No sirve para este montaje: recalibra |
 
 ### 16.7 Reconstrucción y precisión
 
@@ -1521,6 +1523,16 @@ elegidas, importar y el proceso por etapas. El panel muestra:
 Al terminar, el panel indica si todo salió bien (se oculta a los 20 s) o en qué etapa se detuvo.
 Se cierra con ×.
 
+**Cartel de estado del equipo.** En la cabecera, los indicadores **Cámara** y **Proyector HDMI**
+(o **LightCrafter**, según el montaje) dicen si están conectados: verde = listo, ámbar = revisar
+(p. ej. el proyector a otra resolución), rojo = no se detecta. Al pasar el ratón se ve el detalle y
+la solución, y un clic vuelve a buscar. Si al abrir la interfaz falta alguno, aparece además un
+aviso arriba con lo que hay que revisar. Mientras falte algo se vuelve a buscar cada 20 s (al
+conectarlo, el aviso se va solo), y también al terminar cada proceso y al volver a la pestaña del
+navegador. Durante una captura no se busca: la cámara está en uso. Solo detecta
+(`verificar.py --hardware`, ~1 s): no abre la cámara ni configura el proyector. El modo demo no
+necesita ninguno de los dos, así que el aviso se puede cerrar (✕).
+
 Ocho pestañas de pasos y tres aparte: **Sistema** (estado del equipo, lista de comprobación antes
 de medir y espacio en disco), **Archivos** y **Calibración**. Arriba a la derecha están el
 **manual** (📖, también con la tecla `?`) y los **Ajustes** (⚙). Las pestañas de resultados siguen solas al proceso en curso
@@ -1664,6 +1676,30 @@ a otro programa (p. ej. Blender). Usa la variante de la opción **Calibración**
 - `radial_distortion` = [k1, k2] (más k3 si no es 0) y `tangential_distortion` = [p1, p2];
 - `image_size` = [alto, ancho];
 - `projector.R` y `projector.t`: `X_p = R·X_c + t`, en mm (de la cámara al proyector).
+
+**Parámetros de la calibración** (en uso, en la variante elegida). Para cámara y proyector se
+muestran:
+- resolución;
+- distancia focal fx · fy y punto principal cx · cy, en px;
+- oblicuidad y relación de aspecto fy/fx;
+- campo de visión;
+- distorsión radial k1 · k2 · k3 y tangencial p1 · p2.
+
+De la geometría estéreo se muestran la línea base |T|, la traslación T, el ángulo de rotación
+entre ejes y los ángulos X · Y · Z (R = Rz·Ry·Rx). También aparecen las matrices K y R completas,
+que se seleccionan con un clic para copiarlas.
+
+**Llevar la calibración a otro equipo** (mismo montaje, sin recalibrar):
+- en el equipo donde está, elige la calibración en el selector y pulsa **Exportar para otro equipo
+  (.zip)**. El .zip trae sus archivos más el montaje, las resoluciones y el período de franjas;
+- en el otro equipo, con el **mismo montaje elegido** (pestaña Medir), **Importar calibración…** y
+  elige el .zip. Pregunta si ponerla en uso ya; si no, queda en el historial marcada *importada*.
+
+Se rechaza si es de otro montaje, de otra resolución de cámara o proyector o de otro período de
+franjas. También acepta la carpeta de calibración comprimida a mano. Si ya estaba en el historial
+no se duplica. Al ponerla en uso, la configuración de poses no cambia si sus capturas del patrón no
+están en ese equipo. Por línea de comandos: `calibracion_estereo.py --exportar [FECHA]` y
+`calibracion_estereo.py --importar archivo.zip` (§20.5).
 
 Al calibrar en *Proceso por etapas*, la nueva queda en uso sola. Debajo, los errores de reproyección de cada pose del tablero con la
 calibración en uso (*independiente* o *conjunta*, según la opción **Calibración**):
@@ -2268,6 +2304,13 @@ puede reconstruir sin recalibrar.
     está en uso) y `calibracion_estereo.py --activar 20261124_122125` la pone en uso;
   - a mano: copiar sus tres archivos desde `calibraciones/historial/<fecha>/` a
     `calibraciones/`.
+- **Para llevarla a otro computador** con el mismo montaje, si no viaja por git (p. ej. una
+  recalibración sin commit): pestaña **Calibración** → *Exportar para otro equipo (.zip)* y, en el
+  otro, *Importar calibración…*. Por consola: `calibracion_estereo.py --exportar` (la en uso; o
+  `--exportar 20261126_101600`) crea `calibracion_<montaje>_<fecha>.zip` (en otra carpeta con `--zip D:\`), y
+  `calibracion_estereo.py --importar calibracion_….zip` la agrega a `historial/<fecha>_importada/`
+  y la pone en uso. Solo se acepta si coinciden el montaje, las resoluciones y el período de
+  franjas (§19).
 
   Si la calibración en uso no está en el historial, antes de reemplazarla se respalda en
   `historial/<fecha>_respaldo/`. La reconstrucción detecta el cambio y recalcula las poses en la
@@ -2359,7 +2402,9 @@ el LightCrafter también, con `hidapi` en vez de `/dev/hidraw`.
 6. ⚙ Ajustes → Proyector → **Medir latencia**. Windows compone las ventanas distinto que Linux:
    no supongas que la latencia es la misma (aquí fueron 4 cuadros).
 7. Prueba con un plano (planitud ≈ 0.5 mm). La calibración viaja con el código y sirve si la
-   cámara y el proyector no se movieron entre sí; si se desarmó el montaje, recalibra.
+   cámara y el proyector no se movieron entre sí; si se desarmó el montaje, recalibra. Una
+   calibración hecha en el otro equipo y sin commit se lleva con *Exportar para otro equipo
+   (.zip)* → *Importar calibración…* (pestaña Calibración, §20.5).
 
 **Diferencias con Linux** (`datos_sistema/compat.py`):
 

@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import base64
+import binascii
 import queue
 import os
 import re
@@ -40,7 +42,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from comun import ARCHIVO_VIVO, DIR_CALIBRACION, DIR_ESTATICO, RAIZ, RE_POSE
 from ejecucion import difusor, ejecucion
 from imagenes import _cache_mapas, _lock_npz, _xyz, diferencia_z, generar_imagen, generar_nube, estado_mascara, guardar_mascara, histograma_plano, medidas_rapidas, perfil_3d, previa_mascara, punto_3d
-from consultas import _cache_errores, _lock_errores, configuracion_por_defecto, errores_calibracion, estado_sistema, guardar_comparacion, inventario, listado_archivos, listar_comparaciones, resumen_calibracion, vigilar
+from consultas import _cache_errores, _lock_errores, configuracion_por_defecto, errores_calibracion, estado_hardware, estado_sistema, guardar_comparacion, inventario, listado_archivos, listar_comparaciones, resumen_calibracion, vigilar
 
 import cv2
 import numpy as np
@@ -193,6 +195,8 @@ class Manejador(BaseHTTPRequestHandler):
                 from datos_sistema import ajustes
 
                 return self._json(ajustes.leer())
+            if url.path == "/api/hardware":  # cartel de estado: cámara y proyector conectados
+                return self._json(estado_hardware(q.get("forzar") == "1"))
             if url.path == "/api/sistema":
                 return self._json(estado_sistema(q.get("hw", "1") == "1", q.get("forzar") == "1"))
             if url.path == "/api/manual":  # MANUAL.md, que la interfaz muestra con su índice
@@ -365,6 +369,25 @@ class Manejador(BaseHTTPRequestHandler):
                                                 f"{descripcion}. Las poses se reconstruirán con ella en la próxima "
                                                 f"ejecución."})
                 return self._json(elegida)
+            if url.path == "/api/calibraciones/importar":  # .zip de otro equipo (mismo montaje), en base64
+                from procesamiento import calibracion_estereo as ce
+                if ejecucion.estado()["ejecutando"]:
+                    raise RuntimeError("hay un proceso en curso: espera a que termine para importar una calibración")
+                cuerpo = self._cuerpo()
+                try:
+                    datos = base64.b64decode(str(cuerpo.get("datos", "")), validate=True)
+                except (ValueError, binascii.Error) as exc:
+                    raise ValueError("el archivo no llegó completo") from exc
+                activar = bool(cuerpo.get("activar"))
+                with _lock_errores:
+                    elegida = ce.importar_paquete(datos, DIR_CALIBRACION, activar=activar,
+                                                  archivo=str(cuerpo.get("nombre", "")))
+                texto = (f"[OK] Calibración importada: {elegida['id']}" if not elegida["ya_existia"]
+                         else f"[OK] La calibración ya estaba en el historial: {elegida['id']}")
+                if activar:
+                    texto += f". En uso; configuración vigente: {ce.usar_configuracion_de(elegida)}."
+                difusor.emitir("log", {"texto": texto})
+                return self._json(elegida)
             if url.path == "/api/entrada":
                 ejecucion.entrada(str(self._cuerpo().get("texto", "")))
                 return self._json({"ok": True})
@@ -385,6 +408,13 @@ class Manejador(BaseHTTPRequestHandler):
                 raise FileNotFoundError("no hay calibración")
             return self._enviar(200, ruta.read_bytes(), "application/json; charset=utf-8",
                                 {"Content-Disposition": f'attachment; filename="calibracion_{ruta.stat().st_mtime:.0f}.json"'})
+        if tipo == "paquete_calibracion":  # .zip para instalarla en otro equipo con el mismo montaje
+            from procesamiento import calibracion_estereo as ce
+
+            contenido, nombre = ce.exportar_paquete(q.get("id") or None, DIR_CALIBRACION)
+            nombre = re.sub(r"[^\w.-]", "_", nombre)
+            return self._enviar(200, contenido, "application/zip",
+                                {"Content-Disposition": f'attachment; filename="{nombre}"'})
         if tipo == "parametros_calibracion":  # todos los parámetros de la calibración elegida (o la en uso)
             from procesamiento import calibracion_estereo as ce
 

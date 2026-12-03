@@ -70,7 +70,8 @@ function pintarListaCalib() {
     o.value = c.id;
     const mal = c.control ? !c.control.aprobada : calibMezclada({ cam: c.rms_cam_px, proj: c.rms_proj_px, estereo: c.rms_stereo_px });
     o.textContent = t("ec_opcion", { f: fechaCorta(c.fecha || c.id), n: c.poses.length, e: fmt(c.rms_stereo_px, 2) }) +
-      (mal ? ` ⚠ ${t("ec_rechazada")}` : "") + (c.activa ? ` — ${t("ec_en_uso_corto")}` : "");
+      (mal ? ` ⚠ ${t("ec_rechazada")}` : "") + (c.importada ? ` · ${t("ec_importada")}` : "") +
+      (c.activa ? ` — ${t("ec_en_uso_corto")}` : "");
     sel.appendChild(o);
   }
   if (!ec.lista.length) {
@@ -88,6 +89,10 @@ function actualizarBotonUsar() {
   const exportar = $("#ec-exportar");  // parámetros de la calibración elegida en el selector
   exportar.hidden = !c;
   if (c) exportar.href = `/api/descargar?tipo=parametros_calibracion&id=${encodeURIComponent(c.id)}`;
+  const paquete = $("#ec-paquete");  // la calibración completa, para instalarla en otro equipo
+  paquete.hidden = !c;
+  if (c) paquete.href = `/api/descargar?tipo=paquete_calibracion&id=${encodeURIComponent(c.id)}`;
+  $("#ec-importar").disabled = est.ejec.ejecutando;
   pintarOrigenCalib(c);
 }
 
@@ -130,6 +135,31 @@ function pintarOrigenCalib(c) {
   cont.appendChild(tira);
 }
 
+// Calibración exportada en otro equipo (.zip): al historial y, si se acepta, en uso
+async function importarCalibracion(archivo) {
+  if (!archivo) return;
+  const boton = $("#ec-importar");
+  boton.disabled = true;
+  try {
+    const datos = await new Promise((resolver, fallar) => {
+      const lector = new FileReader();
+      lector.onload = () => resolver(String(lector.result).split(",", 2)[1] || "");
+      lector.onerror = () => fallar(lector.error);
+      lector.readAsDataURL(archivo);
+    });
+    const activar = confirm(t("ec_imp_usar", { a: archivo.name }));
+    const c = await api("/api/calibraciones/importar", { nombre: archivo.name, datos, activar });
+    if (activar) { ec.turno++; ec.datos = null; ec.error = null; ec.clave = null; refrescarEstado(); }
+    await cargarListaCalib();
+    $("#ec-elegir").value = c.id;
+    actualizarBotonUsar();
+    alert(t(c.ya_existia ? "ec_imp_ya" : "ec_imp_ok", { id: c.id }) + (activar ? "\n" + t("ec_imp_en_uso") : ""));
+  } catch (err) {
+    agregarLog(`[ERROR] ${err.message}`);
+    alert(t("ec_imp_error", { m: err.message }));
+  } finally { boton.disabled = est.ejec.ejecutando; }
+}
+
 async function usarCalibracion() {
   const id = $("#ec-elegir").value;
   if (!id) return;
@@ -150,6 +180,7 @@ function pintarErroresCalib() {
   for (const id of ["#ec-barras", "#ec-tabla", "#ec-res-cam", "#ec-res-proj", "#ec-tit-cam", "#ec-tit-proj", "#ec-esc-cam", "#ec-esc-proj",
     "#ec-cob-proj", "#ec-cob-cam", "#ec-cob-pct", "#ec-cob-nota"]) $(id).innerHTML = "";
   resumen.innerHTML = "";
+  $("#ec-param-cuerpo").innerHTML = ""; $("#ec-param-var").textContent = "";
   aviso.classList.add("oculto");
   const d = ec.datos;
   if (!d) {
@@ -197,10 +228,77 @@ function pintarErroresCalib() {
   if (textos.length) { aviso.textContent = textos.join(" "); aviso.classList.remove("oculto"); }
   aviso.style.borderColor = calibMezclada(d.rms) || malas.some((p) => p.usada) ? "" : "var(--aviso)";
 
+  pintarParametrosCalib(d);
   dibujarBarras(d, umbral);
   dibujarTabla(d, umbral);
   dibujarResiduos(d);
   dibujarCobertura(d);
+}
+
+// Intrínsecos de cámara y proyector (K, distorsión, campo de visión) y la geometría estéreo (R, T)
+function pintarParametrosCalib(d) {
+  const p = d.parametros, cuerpo = $("#ec-param-cuerpo");
+  cuerpo.innerHTML = "";
+  if (!p) return;
+  $("#ec-param-var").textContent = `· ${t(d.variante === "conjunta" ? "ec_var_conjunta" : "ec_var_indep")}`;
+  const num = (x, dec) => (x == null ? "—" : Number(x).toFixed(dec));
+  const exp = (x) => (x == null ? "—" : Math.abs(x) < 1e-3 && x !== 0 ? Number(x).toExponential(3) : Number(x).toFixed(5));
+  const filas = [
+    ["ec_p_res", (o) => `${o.ancho} × ${o.alto} px`],
+    ["ec_p_focal", (o) => `${num(o.fx, 2)} · ${num(o.fy, 2)} px`, "fx · fy"],
+    ["ec_p_principal", (o) => `${num(o.cx, 2)} · ${num(o.cy, 2)} px`, "cx · cy"],
+    ["ec_p_skew", (o) => num(o.skew, 4), "s"],
+    ["ec_p_aspecto", (o) => num(o.fy / o.fx, 5), "fy/fx"],
+    ["ec_p_fov", (o) => `${num(o.fov_h, 2)}° × ${num(o.fov_v, 2)}°`],
+    ["ec_p_radial", (o) => `${exp(o.k1)} · ${exp(o.k2)} · ${exp(o.k3)}`, "k1 · k2 · k3"],
+    ["ec_p_tangencial", (o) => `${exp(o.p1)} · ${exp(o.p2)}`, "p1 · p2"],
+  ];
+  const tabla = document.createElement("table");
+  tabla.className = "ec-ptabla";
+  tabla.innerHTML = "<thead><tr><th></th><th></th><th></th></tr></thead><tbody></tbody>";
+  const ths = tabla.querySelectorAll("th");
+  ths[1].textContent = t("ec_cam"); ths[2].textContent = t("ec_proj");
+  for (const [clave, f, simbolo] of filas) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<th></th><td></td><td></td>";
+    tr.cells[0].textContent = t(clave);
+    if (simbolo) { const sm = document.createElement("small"); sm.textContent = ` ${simbolo}`; tr.cells[0].appendChild(sm); }
+    tr.cells[1].textContent = f(p.camara); tr.cells[2].textContent = f(p.proyector);
+    $("tbody", tabla).appendChild(tr);
+  }
+  // matrices K completas y la estéreo (para copiar)
+  const matriz = (m, dec) => m.map((fila) => fila.map((v) => Number(v).toFixed(dec).padStart(dec + 6)).join(" ")).join("\n");
+  const bloque = (titulo, texto) => {
+    const fig = document.createElement("figure");
+    fig.className = "ec-matriz";
+    fig.innerHTML = "<figcaption></figcaption><pre></pre>";
+    $("figcaption", fig).textContent = titulo;
+    $("pre", fig).textContent = texto;
+    return fig;
+  };
+  const estereo = document.createElement("div");
+  estereo.className = "ec-ptexto";
+  const items = [
+    [t("ec_p_base"), `${num(p.linea_base_mm, 2)} mm`],
+    [t("ec_p_t"), `(${p.T.map((v) => num(v, 2)).join(", ")}) mm`],
+    [t("ec_p_angulo"), `${num(p.angulo_deg, 2)}°`],
+    [t("ec_p_euler"), `${p.euler_deg.map((v) => num(v, 2) + "°").join(" · ")}`],
+  ];
+  for (const [k, v] of items) {
+    const s = document.createElement("span");
+    s.className = "metrica";
+    s.textContent = k;
+    const b = document.createElement("b"); b.textContent = v; s.appendChild(b);
+    estereo.appendChild(s);
+  }
+  const matrices = document.createElement("div");
+  matrices.className = "ec-matrices";
+  matrices.append(bloque(t("ec_p_kcam"), matriz(p.camara.K, 3)), bloque(t("ec_p_kproj"), matriz(p.proyector.K, 3)),
+    bloque(t("ec_p_r"), matriz(p.R, 6)));
+  const nota = document.createElement("p");
+  nota.className = "nota";
+  nota.textContent = t("ec_p_nota");
+  cuerpo.append(tabla, estereo, matrices, nota);
 }
 
 function seleccionarPoseCalib(pose) {

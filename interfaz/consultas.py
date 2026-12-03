@@ -187,6 +187,33 @@ def estado_sistema(con_hardware: bool, forzar: bool = False) -> dict:
     return datos
 
 
+_hardware: dict = {"t": 0.0, "datos": None}
+_lock_hardware = threading.Lock()
+
+
+def estado_hardware(forzar: bool = False) -> dict:
+    """Cartel de la interfaz: cámara y proyector conectados (verificar.py --hardware, ~1 s). Se
+    cachea 15 s. Con un proceso en curso no se busca nada (la cámara está ocupada por él): se
+    devuelve lo último que se vio, con `ocupado`."""
+    if ejecucion.estado()["ejecutando"]:
+        return {**(_hardware["datos"] or {}), "ocupado": True}
+    with _lock_hardware:  # una sola búsqueda a la vez (varias pestañas abiertas)
+        if not forzar and _hardware["datos"] and time.time() - _hardware["t"] < 15:
+            return _hardware["datos"]
+        try:
+            r = subprocess.run([sys.executable, str(RAIZ / "verificar.py"), "--hardware"], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=30, cwd=RAIZ,
+                               env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+            datos = json.loads(r.stdout.strip().splitlines()[-1])
+        except (subprocess.TimeoutExpired, json.JSONDecodeError, IndexError, OSError) as exc:
+            fallo = {"estado": "aviso", "texto": f"No se pudo comprobar: {exc}", "solucion": ""}
+            datos = {"camara": fallo, "proyector": fallo, "montaje": cfg.MONTAJE,
+                     "proyeccion": cfg.MONTAJE_INFO["proyeccion"]}
+        datos["hora"] = time.strftime("%H:%M:%S")
+        _hardware.update(t=time.time(), datos=datos)
+        return datos
+
+
 _cache_errores: dict = {}
 _lock_errores = threading.Lock()
 
@@ -213,6 +240,37 @@ def _puntos_calibracion(info: dict) -> dict:
         return {"poses": [str(x) for x in d["poses"]], "usadas": {str(x) for x in d["usadas"]},
                 "cam": d["cam"], "proj": d["proj"], "mundo": d["worldPoints"],
                 "faltan": [str(x) for x in d["faltan"]] if "faltan" in d.files else [], "completo": nuevo}
+
+
+def parametros_calibracion(calib: dict) -> dict:
+    """Intrínsecos de cámara y proyector y la geometría estéreo, para mostrarlos en la pestaña
+    Calibración: K desglosada, distorsión [k1, k2, p1, p2, k3], campo de visión, R y T."""
+    import cv2
+
+    def optica(K, dist, tam) -> dict:
+        K = np.asarray(K, float)
+        d = np.zeros(5)
+        dist = np.asarray(dist, float).ravel()
+        d[:min(5, len(dist))] = dist[:5]
+        ancho, alto = (int(v) for v in tam)
+        return {"ancho": ancho, "alto": alto, "fx": K[0, 0], "fy": K[1, 1], "cx": K[0, 2], "cy": K[1, 2],
+                "skew": K[0, 1], "k1": d[0], "k2": d[1], "p1": d[2], "p2": d[3], "k3": d[4],
+                "fov_h": float(np.degrees(2 * np.arctan(ancho / (2 * K[0, 0])))),
+                "fov_v": float(np.degrees(2 * np.arctan(alto / (2 * K[1, 1])))), "K": K.tolist()}
+
+    R = np.asarray(calib["R"], float)
+    T = np.asarray(calib["T"], float).ravel()
+    rvec = cv2.Rodrigues(R)[0].ravel()
+    # ángulos de Euler X-Y-Z (R = Rz·Ry·Rx), en grados
+    ex = np.degrees(np.arctan2(R[2, 1], R[2, 2]))
+    ey = np.degrees(np.arcsin(-np.clip(R[2, 0], -1, 1)))
+    ez = np.degrees(np.arctan2(R[1, 0], R[0, 0]))
+    return {
+        "camara": optica(calib["Ac"], calib["dist_cam"], calib.get("cam_size_wh", (cfg.CAM_ANCHO, cfg.CAM_ALTO))),
+        "proyector": optica(calib["Ap"], calib["dist_proj"], calib.get("proj_size_wh", (cfg.PROYECTOR_ANCHO, cfg.PROYECTOR_ALTO))),
+        "R": R.tolist(), "T": T.tolist(), "linea_base_mm": float(np.linalg.norm(T)),
+        "angulo_deg": float(np.degrees(np.linalg.norm(rvec))), "rvec": rvec.tolist(), "euler_deg": [ex, ey, ez],
+    }
 
 
 def errores_calibracion(variante: str = "independiente") -> dict:
@@ -249,6 +307,7 @@ def errores_calibracion(variante: str = "independiente") -> dict:
                     "estereo": float(calib["rms_stereo"]) if "rms_stereo" in calib else info.get("rms_stereo_indep_px")},
             "cam_wh": [int(v) for v in calib.get("cam_size_wh", (1280, 1024))],
             "proj_wh": [int(v) for v in calib.get("proj_size_wh", (cfg.PROYECTOR_ANCHO, cfg.PROYECTOR_ALTO))],
+            "parametros": parametros_calibracion(calib),
             "completo": pts["completo"],
             "faltan": pts["faltan"],
             "poses": [{"pose": n, "usada": n in pts["usadas"], **sesiones.get(n, {}),

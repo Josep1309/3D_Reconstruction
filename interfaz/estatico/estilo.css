@@ -830,3 +830,31 @@ button.icono { padding: 4px 8px; line-height: 1; }
 
 #m-montaje-info { display: block; margin-top: 3px; font-size: 11.5px; }
 body.reiniciando::after { content: ""; position: fixed; inset: 0; background: rgb(0 0 0 / .35); z-index: 100; cursor: progress; }
+
+/* Cartel de hardware: chips de cámara y proyector en la cabecera y aviso si falta alguno */
+.chip-hw { cursor: pointer; font-family: inherit; color: inherit; }
+.chip-hw.buscando i { animation: pulso .6s infinite alternate; }
+.chip-hw.chip-error { border-color: var(--error); }
+.aviso-hw {
+  display: flex; align-items: flex-start; gap: 12px; margin: 8px 16px 0; padding: 10px 14px;
+  border: 1px solid var(--aviso); border-left-width: 4px; border-radius: var(--radio);
+  background: color-mix(in srgb, var(--aviso) 10%, var(--superficie));
+}
+.aviso-hw.grave { border-color: var(--error); background: color-mix(in srgb, var(--error) 10%, var(--superficie)); }
+.aviso-hw > div { flex: 1; }
+.aviso-hw ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.aviso-hw small { color: var(--texto-2); }
+
+/* Parámetros de la calibración (intrínsecos, distorsión, R y T) */
+.ec-param { margin: 10px 0; }
+.ec-param summary { cursor: pointer; }
+.ec-ptabla { border-collapse: collapse; margin: 10px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ec-ptabla th, .ec-ptabla td { padding: 4px 12px; border-bottom: 1px solid var(--borde); text-align: right; white-space: nowrap; }
+.ec-ptabla tbody th { text-align: left; font-weight: 500; }
+.ec-ptabla small { color: var(--texto-2); font-weight: 400; }
+.ec-ptexto { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.ec-matrices { display: flex; flex-wrap: wrap; gap: 14px; }
+.ec-matriz { margin: 0; display: flex; flex-direction: column; border: 0; padding: 0; background: none; }
+.ec-matriz figcaption { order: -1; border: 0; padding: 0; }
+.ec-matriz figcaption { font-size: 12px; color: var(--texto-2); margin-bottom: 2px; }
+.ec-matriz pre { margin: 0; padding: 6px 10px; background: var(--superficie-2); border-radius: 6px; font-size: 12px; user-select: all; }

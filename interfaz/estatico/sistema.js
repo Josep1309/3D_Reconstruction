@@ -26,12 +26,13 @@ function pintarSistema() {
 
   // --- lista de comprobación: automática donde se puede, a mano el resto ---
   const tablero = aj.valores.TABLERO?.v, tableroMedido = tablero && !(tablero[0] === 15 && tablero[1] === 15);
-  const estadoHw = (grupo) => (!d.con_hardware ? null : buscar(grupo).some((x) => x.nivel === "error" || x.nivel === "aviso") ? false : true);
+  // cámara y proyector: lo del cartel de la cabecera (sirve para los dos montajes)
+  const estadoHw = (clave) => (hw.datos?.[clave] ? hw.datos[clave].estado === "ok" : null);
   const auto = [
     ["si_c_calib", buscar("Calibración", "aviso").length + buscar("Calibración", "error").length === 0, "calibracion"],
     ["si_c_tablero", tableroMedido, "ajustes"],
-    ["si_c_camara", estadoHw("Cámara"), null],
-    ["si_c_proyector", estadoHw("LightCrafter"), null],
+    ["si_c_camara", estadoHw("camara"), null],
+    [hw.datos?.proyeccion === "hdmi" ? "si_c_proyector_hdmi" : "si_c_proyector", estadoHw("proyector"), null],
     ["si_c_patrones", buscar("Patrones", "ok").length > 0, null],
   ];
   const manuales = ["si_m_secuencia", "si_m_arduino", "si_m_enfoque", "si_m_saturacion"];
@@ -123,4 +124,75 @@ function pintarSistema() {
 function iniciarSistema() {
   $("#si-hw").addEventListener("click", () => cargarSistema(true, true));
   $("#si-recargar").addEventListener("click", () => cargarSistema(si.conHw, true));
+}
+
+// ------------------------------------------------------------------ cartel de hardware
+// Cámara y proyector conectados: chips en la cabecera y aviso al abrir si falta alguno. Se vuelve a
+// buscar al terminar un proceso, al volver a la pestaña del navegador y, mientras falte algo, cada 20 s.
+const hw = { datos: null, cerrado: false, buscando: false, temporizador: null, ultima: 0 };
+const HW_CLASE = { ok: "chip-ok", aviso: "chip-espera", error: "chip-error" };
+
+async function buscarHardware(forzar = false) {
+  if (hw.buscando || est.ejec?.ejecutando) return;
+  hw.buscando = true;
+  for (const id of ["#chip-camara", "#chip-proyector"]) $(id).classList.add("buscando");
+  try { hw.datos = await api(`/api/hardware${forzar ? "?forzar=1" : ""}`); hw.ultima = Date.now(); }
+  catch (err) { hw.datos = null; }
+  finally { hw.buscando = false; }
+  pintarHardware();
+  if (est.paso === "sistema" && si.datos) pintarSistema();
+}
+
+function nombreProyector() {
+  const p = hw.datos?.proyeccion || est.config?.montaje?.proyeccion;
+  return t(p === "hdmi" ? "hw_proyector_hdmi" : "hw_lightcrafter");
+}
+
+function pintarHardware() {
+  const d = hw.datos;
+  const filas = [["#chip-camara", t("hw_camara"), d?.camara], ["#chip-proyector", nombreProyector(), d?.proyector]];
+  const faltan = [];
+  for (const [id, nombre, r] of filas) {
+    const chip = $(id);
+    chip.classList.remove("buscando");
+    chip.className = `chip chip-hw ${r ? HW_CLASE[r.estado] || "chip-inactivo" : "chip-inactivo"}`;
+    $("b", chip).textContent = nombre;
+    chip.title = !r ? t("hw_sin_datos")
+      : `${nombre}: ${t("hw_" + r.estado)}\n${r.texto}${r.solucion ? "\n→ " + r.solucion : ""}` +
+        (d.ocupado ? `\n(${t("hw_ocupado")})` : d.hora ? `\n${t("hw_hora", { h: d.hora })}` : "");
+    if (r && r.estado !== "ok") faltan.push({ nombre, r });
+  }
+  // Aviso grande solo si falta algo (y no se cerró); el modo demo no necesita hardware
+  const aviso = $("#aviso-hw");
+  const mostrar = faltan.length > 0 && !hw.cerrado && !d?.ocupado;
+  aviso.classList.toggle("oculto", !mostrar);
+  aviso.classList.toggle("grave", faltan.some((f) => f.r.estado === "error"));
+  if (mostrar) {
+    $("#aviso-hw-titulo").textContent = t(faltan.length > 1 ? "hw_faltan" : "hw_falta", { x: faltan[0].nombre });
+    const ul = $("#aviso-hw-lista");
+    ul.innerHTML = "";
+    for (const { nombre, r } of faltan) {
+      const li = document.createElement("li");
+      li.innerHTML = "<b></b> <span></span> <small></small>";
+      $("b", li).textContent = nombre + ":";
+      $("span", li).textContent = r.texto;
+      $("small", li).textContent = r.solucion ? "→ " + r.solucion : "";
+      ul.appendChild(li);
+    }
+  }
+  clearTimeout(hw.temporizador);
+  if (faltan.length) hw.temporizador = setTimeout(() => buscarHardware(true), 20000);
+}
+
+function iniciarHardware() {
+  for (const id of ["#chip-camara", "#chip-proyector"]) {
+    $(id).addEventListener("click", () => { hw.cerrado = false; buscarHardware(true); });
+  }
+  $("#aviso-hw-reintentar").addEventListener("click", () => buscarHardware(true));
+  $("#aviso-hw-cerrar").addEventListener("click", () => { hw.cerrado = true; pintarHardware(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && Date.now() - hw.ultima > 15000) buscarHardware();
+  });
+  pintarHardware();
+  buscarHardware();
 }
