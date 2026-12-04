@@ -173,6 +173,10 @@ Las etapas corren en un orden fijo desde `pipeline.py` (`ETAPAS`):
     caja orientada (PCA), caja X·Y·Z y esfera ajustada, sin marcar puntos. La «pieza principal» se
     agrupa en 3D (vóxeles de 3 mm), no en la imagen: la máscara de una pieza puede quedar partida
     (costuras de una pelota).
+  - *Forma ideal* (`procesamiento/formas.py`, pestaña «Forma ideal», `GET /api/forma_ideal[/mapa]`):
+    plano, esfera, cilindro o caja ajustados (opcionalmente con medida nominal) y desviación por
+    punto (+ = sobresale). Atípicos con σ (MAD) fijo: re-estimarlo en cada pasada recorta la
+    deformación real. El visor colorea con `setValores` (escala divergente).
   - El visor (`nube.js`) tiene vistas fijas `verDesde("frente"|"atras"|…)`, respecto de la cámara.
 - **Ajustes de la interfaz:** `conf["ajustes"]` sobrescribe variables de `cfg`
   (`ejecutor.aplicar_ajustes`, null = desactivado).

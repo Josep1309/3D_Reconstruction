@@ -1568,7 +1568,8 @@ Todos los cuadros de la izquierda (**Medir**, *Proceso por etapas*, *Poses*, *Ca
 *Registro*) se pliegan con un clic en su título (la flecha › / ⌄ lo indica) y recuerdan cómo los
 dejaste.
 
-**Pestañas.** A la vista quedan las de uso diario: **Nube de puntos**, **Medición** y **360°**.
+**Pestañas.** A la vista quedan las de uso diario: **Nube de puntos**, **Medición**, **Forma ideal**
+(§19.8) y **360°**.
 Las etapas intermedias, útiles cuando algo sale mal, están en el menú **Diagnóstico ▾**:
 *Imágenes*, *Fase envuelta*, *Fase desenvuelta*, *Máscara* y *Profundidad*. El botón muestra al
 lado la que está abierta. **Calibración** está a la derecha; también se abre con un clic en el chip
@@ -2195,6 +2196,55 @@ automáticamente, incluso pares girados 66–72°. El ajuste entre vistas fue de
   marcas.
 - El resultado es una nube de puntos. Para una malla cerrada hace falta otro paso, por ejemplo
   con MeshLab (Poisson) a partir del `.ply`.
+
+### 19.8 Forma ideal: comparar con un plano, esfera, cilindro o caja
+
+Para objetos de geometría conocida (el plano de referencia, una esfera calibrada, un cilindro, un
+bloque) la pestaña **Forma ideal** ajusta esa forma a la nube de la pose y mide **cuánto se separa
+cada punto** de la superficie ideal (`procesamiento/formas.py`).
+
+1. Elige la pose (objeto o plano) y la **forma**: *Plano*, *Esfera*, *Cilindro* o *Caja*.
+2. Opcional: la **medida nominal**, es decir la real del objeto (diámetro de la esfera o del
+   cilindro; lados de la caja, p. ej. `40 × 30 × 20`). Vacía = la forma que mejor encaja.
+3. **Comparar con la forma ideal.**
+
+**Lectura:**
+- **Colores:** rojo = el punto sobresale de la forma ideal (hacia fuera de la esfera, del cilindro
+  o de la caja; en el plano, hacia la cámara); azul = hundido; blanco = sobre la superficie ideal;
+  gris oscuro = atípico descartado. **Nube 3D** o **Mapa** (en la imagen de la cámara, recortado a
+  la pieza; al pasar el ratón muestra la desviación de ese píxel). La escala es automática (±P99) o
+  la de *Escala de color ±*.
+- **Parámetros ajustados:** normal e inclinación del plano; diámetro y centro de la esfera;
+  diámetro, eje y largo visible del cilindro. En la caja: caras visibles, **ángulos entre caras**
+  (ideal 90°), planitud de cada cara y extensión visible a lo largo de sus ejes (es el lado real
+  solo si esa arista se ve completa), comparada con los lados nominales.
+- **Desviación:** RMS (el error típico de forma), media, σ, del 5 % al 95 %, **pico a pico** (del
+  percentil 0.5 al 99.5: la deformación total sin los extremos), máximo, el % de puntos dentro de
+  la **tolerancia** y el histograma. Debajo, las mismas cifras con los atípicos incluidos.
+
+**Cómo ajusta:**
+- Plano: RANSAC (3 mm) y luego plano por PCA; la desviación es la distancia perpendicular (no en Z,
+  como la planitud del pipeline, que por eso da valores algo distintos).
+- Esfera y cilindro: ajuste geométrico (Levenberg-Marquardt) de la distancia a la superficie. El
+  eje del cilindro sale de las normales de la superficie.
+- Caja: las normales se agrupan en hasta 3 caras; sus direcciones se fuerzan perpendiculares (la
+  caja ideal) y cada punto se mide contra su cara.
+- **Atípicos:** |d − mediana| > K·σ (K = 3, 4 o 5; σ por MAD, estimado una sola vez). Si σ se
+  re-estimara en cada pasada se recortaría la deformación real: en un plano real, cuatro pasadas a
+  3σ dejaban fuera el 22 % y bajaban el RMS de 0.6 a 0.27 mm.
+- *Solo la pieza principal* usa el mayor grupo de puntos conectados en 3D (como las medidas
+  rápidas): quita el soporte o restos sueltos.
+
+**Medida nominal y una sola vista.** Desde una vista solo se ve un casquete de la esfera: si el
+diámetro nominal es mayor que el real, el ajuste aleja el centro y el casquete sigue encajando
+casi igual. El error de tamaño aparece entonces como **error de forma**, no como un desplazamiento
+uniforme. En una esfera sintética de 60 mm con el nominal en 62 mm: RMS 0.29 mm y pico a pico
+1.1 mm; con el nominal correcto, RMS = el ruido (0.03 mm). Compara siempre el **diámetro libre**
+con el nominal, y usa el nominal para ver **dónde** se deforma.
+
+Ejemplos con datos reales (HDMI): la pelota de béisbol (pose_42) da 58.39 mm de diámetro libre y
+RMS 0.135 mm; el plano pose_24 da RMS 0.25 mm y pico a pico 1.24 mm, con una deformación suave en
+forma de silla visible en el mapa.
 
 ## 20. Instalación en otro computador
 

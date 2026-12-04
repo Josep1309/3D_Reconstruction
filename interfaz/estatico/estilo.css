@@ -903,3 +903,24 @@ body.reiniciando::after { content: ""; position: fixed; inset: 0; background: rg
 .aj-gamma { display: inline-flex; align-items: center; gap: 6px; }
 .aj-gamma input { width: 56px; padding: 4px 6px; }
 .aj-franjas small { flex-basis: 100%; color: var(--texto-2); }
+
+/* Pestaña «Forma ideal» */
+.fi { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+@media (max-width: 1100px) { .fi { grid-template-columns: 1fr; } }
+.fi-izq { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fi-der { display: flex; flex-direction: column; gap: 8px; }
+.fi-der h4 { margin: 8px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; opacity: .75; }
+.fi-formas { border: 1px solid var(--borde); background: var(--superficie-2); align-self: flex-start; }
+.fi-campos { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.fi-campo { display: flex; align-items: center; gap: 6px; }
+.fi-campo > span { flex: 1; color: var(--texto-2); }
+.fi-campo input { width: 120px; padding: 4px 6px; }
+.fi-campo select { width: auto; }
+.fi-mapa { position: relative; background: var(--lienzo); border-radius: var(--radio); overflow: hidden; display: grid; place-items: center; }
+.fi-mapa canvas { display: block; max-width: 100%; max-height: min(70vh, 640px); width: auto; height: auto; cursor: crosshair; image-rendering: auto; }
+.fi-leyenda { display: flex; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+.fi-barra { width: 180px; height: 10px; border-radius: 3px; border: 1px solid var(--borde);
+  background: linear-gradient(90deg, rgb(41, 92, 199), rgb(247, 247, 247), rgb(204, 41, 41)); }
+.fi-leyenda small { color: var(--texto-2); }
+.fi-hist { width: 100%; height: 120px; color: var(--texto-2); }
+#fi-resultado .mr-tabla tr { cursor: default; }

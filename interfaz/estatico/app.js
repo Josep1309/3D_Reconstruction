@@ -320,7 +320,7 @@ function pintarMetricas() {
 
 function pintarPasos() {
   const p = infoPose() || {};
-  const hecho = { captura: p.organizada, envuelta: p.relativa, desenvuelta: p.absoluta, mascara: p.mascara, profundidad: p.reconstruida, nube: p.reconstruida, medir: p.reconstruida };
+  const hecho = { captura: p.organizada, envuelta: p.relativa, desenvuelta: p.absoluta, mascara: p.mascara, profundidad: p.reconstruida, nube: p.reconstruida, medir: p.reconstruida, ideal: p.reconstruida };
   const enCurso = est.ejec.ejecutando ? PASO_DE_ETAPA[est.ejec.etapa] : null;
   for (const b of $$("#pasos button[data-paso]")) {
     const paso = b.dataset.paso;
@@ -390,6 +390,7 @@ function cargarPanel() {
   if (est.paso === "profundidad") cargarMedicion();
   if (est.paso === "mascara") return cargarMascara();
   if (est.paso === "medir") return cargarMedir();
+  if (est.paso === "ideal") return cargarIdeal();
   if (est.paso === "escaneo") return cargarEscaneo(true);
   for (const fig of $$("figure[data-tipo]", panel)) cargarFigura(fig);
 }
@@ -1004,7 +1005,9 @@ function redibujarTextos() {
   if (est.paso === "calibracion") { pintarErroresCalib(); pintarListaCalib(); }
   if (est.paso === "archivos") pintarArchivos();
   redibujarAjustes();
+  if (est.config) pintarMontaje();
   pintarHardware();
+  if (fi.res) { pintarResultadoIdeal(); pintarLeyendaIdeal(); }
   if (!$("#n-vacio").classList.contains("oculto") && !est.visor?.n) $("#n-vacio").textContent = t("sin_nube");
   cargarPanel();  // recarga las figuras visibles (textos de escala y avisos en el nuevo idioma)
 }
@@ -1029,6 +1032,7 @@ async function iniciar() {
   iniciarAvance();
   iniciarMascara();
   iniciarMedir();
+  iniciarIdeal();
   iniciarEscaneo();
   iniciarMetodos();
   if (Array.isArray(c.calib_poses)) {  // lista explícita en pipeline.py

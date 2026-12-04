@@ -205,6 +205,39 @@ def medidas_rapidas(cat: str, pose: str, recorte: float = 0.1, principal: bool =
     return medidas.medidas_rapidas(xyz["X"], xyz["Y"], xyz["Z"], xyz["Mask"], recorte, principal)
 
 
+_formas_cache: OrderedDict = OrderedDict()   # últimas comparaciones (el mapa se pide aparte)
+_formas_lock = threading.Lock()
+
+
+def forma_ideal(cat: str, pose: str, forma: str, nominal: dict, principal: bool = True,
+                k_atipicos: float = 4.0, tolerancia: float = 0.5) -> dict:
+    """Ajuste de una forma ideal a la nube de la pose y desviación de cada punto
+    (procesamiento/formas.py). Guarda las últimas 4 para servir su mapa sin recalcular."""
+    from procesamiento import formas
+
+    ruta = _archivos_pose(cat, pose)["reconstruida"]
+    clave = (cat, pose, _mtime(ruta), forma, tuple(sorted((k, str(v)) for k, v in nominal.items())),
+             principal, k_atipicos, tolerancia)
+    with _formas_lock:
+        if clave in _formas_cache:
+            _formas_cache.move_to_end(clave)
+            return _formas_cache[clave]
+    xyz = _xyz(cat, pose)
+    r = formas.comparar(xyz["X"], xyz["Y"], xyz["Z"], xyz["Mask"], forma, nominal, principal, k_atipicos, tolerancia)
+    with _formas_lock:
+        _formas_cache[clave] = r
+        while len(_formas_cache) > 4:
+            _formas_cache.popitem(last=False)
+    return r
+
+
+def forma_ideal_mapa(r: dict) -> bytes:
+    """uint32 alto, ancho | float32 desviación por píxel (NaN = sin punto) | uint8 atípico por píxel."""
+    mapa, atip = r["mapa"], r["atipico"]
+    return (np.array(mapa.shape, "<u4").tobytes() + mapa.astype("<f4").tobytes()
+            + atip.astype(np.uint8).tobytes())
+
+
 def _ruido_local(xyz, m: np.ndarray, fi: int, ci: int, r: int = 4) -> float | None:
     """Ruido de la superficie alrededor del punto: RMS de los residuos de un plano ajustado a sus
     vecinos válidos (ventana de 2r+1 px). Sirve de incertidumbre aproximada de la posición."""

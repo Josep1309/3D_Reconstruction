@@ -42,7 +42,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from comun import ARCHIVO_VIVO, DIR_CALIBRACION, DIR_ESTATICO, RAIZ, RE_POSE
 from ejecucion import difusor, ejecucion
-from imagenes import _cache_mapas, _lock_npz, _xyz, diferencia_z, generar_imagen, generar_nube, estado_mascara, guardar_mascara, histograma_plano, medidas_rapidas, perfil_3d, previa_mascara, punto_3d
+from imagenes import _cache_mapas, _lock_npz, _xyz, diferencia_z, forma_ideal, forma_ideal_mapa, generar_imagen, generar_nube, estado_mascara, guardar_mascara, histograma_plano, medidas_rapidas, perfil_3d, previa_mascara, punto_3d
 from consultas import _cache_errores, _lock_errores, configuracion_por_defecto, errores_calibracion, estado_hardware, estado_sistema, guardar_comparacion, inventario, listado_archivos, listar_comparaciones, resumen_calibracion, vigilar
 
 import cv2
@@ -141,6 +141,18 @@ class Manejador(BaseHTTPRequestHandler):
                 cat, pose = self._cat_pose(q)
                 recorte = min(max(float(q.get("recorte", 0.1)), 0.0), 5.0)
                 return self._json(medidas_rapidas(cat, pose, recorte, q.get("principal", "1") != "0"))
+            if url.path in ("/api/forma_ideal", "/api/forma_ideal/mapa"):  # pestaña «Forma ideal»
+                cat, pose = self._cat_pose(q)
+                nominal = {}
+                if q.get("diametro"):
+                    nominal["diametro"] = min(max(float(q["diametro"]), 0.1), 5000.0)
+                if q.get("lados"):
+                    nominal["lados"] = [min(max(float(x), 0.1), 5000.0) for x in q["lados"].split(",")[:3] if x.strip()]
+                r = forma_ideal(cat, pose, q.get("forma", ""), nominal, q.get("principal", "1") != "0",
+                                min(max(float(q.get("k", 4)), 0.0), 20.0), min(max(float(q.get("tol", 0.5)), 0.0), 100.0))
+                if url.path.endswith("/mapa"):
+                    return self._enviar(200, forma_ideal_mapa(r), "application/octet-stream")
+                return self._json({k: v for k, v in r.items() if k not in ("mapa", "atipico")})
             if url.path == "/api/mediciones":
                 from datos_sistema import mediciones
 

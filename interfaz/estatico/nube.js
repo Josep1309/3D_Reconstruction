@@ -146,7 +146,13 @@ class VisorNube {
   _colores() {
     if (!this.n) return;
     const n = this.n, col = new Float32Array(n * 3);
-    if (this.modoColor === "vista" && this.etiquetas) {  // escaneo 360: un color por vista
+    if (this.modoColor === "valores" && this.valores) {  // desviación respecto de una forma ideal
+      const lim = this.limValores || 1;
+      for (let i = 0; i < n; i++) {
+        const c = divergente(this.valores[i] / lim);
+        col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
+      }
+    } else if (this.modoColor === "vista" && this.etiquetas) {  // escaneo 360: un color por vista
       for (let i = 0; i < n; i++) {
         const c = COLORES_VISTA[this.etiquetas[i] % COLORES_VISTA.length];
         col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
@@ -169,6 +175,8 @@ class VisorNube {
 
   setColor(modo) { this.modoColor = modo; this._colores(); this.dibujar(); }
   setEtiquetas(etiquetas) { this.etiquetas = etiquetas; this._colores(); this.dibujar(); }
+  // valores por punto (NaN = sin valor, gris) y su escala ±lim: colores azul (−) · blanco (0) · rojo (+)
+  setValores(valores, lim) { this.valores = valores; this.limValores = lim; this.modoColor = "valores"; this._colores(); this.dibujar(); }
   setTamano(t) { this.tamano = t; this.dibujar(); }
 
   // Vista inicial: desde la cámara (mirando +Z, con Y hacia abajo), algo inclinada
@@ -403,6 +411,18 @@ const COLORES_VISTA = [[0.31, 0.6, 0.98], [0.98, 0.55, 0.16], [0.3, 0.8, 0.4], [
   [0.95, 0.85, 0.25], [0.3, 0.85, 0.85], [0.95, 0.5, 0.8], [0.6, 0.6, 0.6], [0.6, 0.85, 0.2], [0.55, 0.35, 0.2], [0.2, 0.4, 0.75]];
 window.COLORES_VISTA = COLORES_VISTA;
 // Mapa de color viridis aproximado por tramos (t en [0, 1])
+// Escala divergente (−1 azul · 0 blanco · +1 rojo), saturada fuera de ±1; NaN = gris.
+// Atípicos: valor ±Infinity → gris oscuro
+function divergente(t) {
+  if (Number.isNaN(t)) return [0.45, 0.45, 0.45];
+  if (!Number.isFinite(t)) return [0.18, 0.18, 0.18];
+  const x = Math.max(-1, Math.min(1, t));
+  const az = [0.16, 0.36, 0.78], bl = [0.97, 0.97, 0.97], ro = [0.8, 0.16, 0.16];
+  const [a, b, f] = x < 0 ? [bl, az, -x] : [bl, ro, x];
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+}
+window.divergente = divergente;
+
 const VIRIDIS = [[0.267, 0.005, 0.329], [0.229, 0.322, 0.546], [0.128, 0.567, 0.551], [0.369, 0.789, 0.383], [0.993, 0.906, 0.144]];
 function viridis(t) {
   const x = t * (VIRIDIS.length - 1), i = Math.min(Math.floor(x), VIRIDIS.length - 2), f = x - i;
