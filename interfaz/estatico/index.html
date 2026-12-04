@@ -21,8 +21,10 @@
   <div class="estado-global">
     <button id="chip-camara" type="button" class="chip chip-hw chip-inactivo"><i></i><b data-i18n="hw_camara">Cámara</b></button>
     <button id="chip-proyector" type="button" class="chip chip-hw chip-inactivo"><i></i><b data-i18n="hw_proyector">Proyector</b></button>
-    <span id="chip-calib" class="chip" data-i18n-title="chip_calib_title" title="Calibración en uso">—</span>
+    <span id="chip-calib" class="chip chip-boton" role="button" tabindex="0" data-i18n-title="chip_calib_title" title="Calibración en uso">—</span>
     <span id="chip-estado" class="chip chip-inactivo"><i></i><b>Inactivo</b></span>
+    <button id="b-sistema" type="button" class="boton-icono" data-ir="sistema" data-i18n-title="paso_sistema" data-i18n-aria="paso_sistema" title="Sistema" aria-label="Sistema"><svg viewBox="0 0 16 16" class="ico16" aria-hidden="true"><path d="M2 2h12v9H9.5l.5 2H12v1.5H4V13h2l.5-2H2Zm1.5 1.5v6h9v-6Z"/></svg></button>
+    <button id="b-archivos" type="button" class="boton-icono" data-ir="archivos" data-i18n-title="paso_archivos" data-i18n-aria="paso_archivos" title="Archivos" aria-label="Archivos"><svg viewBox="0 0 16 16" class="ico16" aria-hidden="true"><path d="M1.5 3A1.5 1.5 0 0 1 3 1.5h3.2l1.5 1.8H13A1.5 1.5 0 0 1 14.5 4.8v7.7A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5Zm1.5 0v9.5h10V4.8H7l-1.5-1.8Z"/></svg></button>
     <button id="b-manual" type="button" class="boton-icono" data-i18n-title="manual" data-i18n-aria="manual" title="Manual" aria-label="Manual">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v16H6.5a1 1 0 0 0 0 2H20v2H6.5A2.5 2.5 0 0 1 4 19.5Zm4 1.5v2h8V6Zm0 4v2h6v-2Z"/></svg>
     </button>
@@ -95,7 +97,14 @@
       </div>
       <select id="m-fuente" class="oculto" data-i18n-aria="fuente_aria"></select>
       <p id="m-nota" class="nota"></p>
-      <button id="b-medir" class="primario" data-i18n="b_medir">Capturar y reconstruir</button>
+      <div class="medir-botones">
+        <button id="b-medir" class="primario" data-i18n="b_medir">Capturar y reconstruir</button>
+        <button id="b-previa" type="button" data-i18n="ver_camara" data-i18n-title="ayuda_ver_camara">Ver cámara</button>
+      </div>
+      <div id="calidad-poses" class="calidad-poses oculto">
+        <h3 data-i18n="calidad_titulo">Control de las poses capturadas</h3>
+        <ol id="calidad-lista"></ol>
+      </div>
     </details>
 
     <section id="pausa" class="tarjeta pausa oculto" role="alert">
@@ -156,12 +165,12 @@
 
     <button id="b-detener" class="peligro oculto" data-i18n="b_detener">Detener proceso</button>
 
-    <section class="tarjeta">
-      <h2 data-i18n="poses_titulo">Poses</h2>
+    <details class="tarjeta" id="t-poses" open>
+      <summary><h2 data-i18n="poses_titulo">Poses</h2></summary>
       <div id="lista-poses" class="lista-poses"><p class="nota" data-i18n="cargando">Cargando…</p></div>
-    </section>
+    </details>
 
-    <details class="tarjeta">
+    <details class="tarjeta" id="t-calib">
       <summary><h2 data-i18n="calib_titulo">Calibración</h2></summary>
       <dl id="calib-detalle" class="detalle"></dl>
       <button id="b-ver-calib" type="button" data-i18n="ver_calib">Ver errores o cambiar de calibración</button>
@@ -169,7 +178,7 @@
 
     <!-- Registro del proceso: en la columna izquierda, siempre a mano -->
     <details class="registro" id="registro" open>
-      <summary><span data-i18n="registro">Registro del proceso</span>
+      <summary><span class="registro-titulo" data-i18n="registro">Registro del proceso</span>
         <span class="registro-herramientas">
           <select id="log-filtro" data-i18n-aria="log_filtro" aria-label="Filtro">
             <option value="todo" data-i18n="log_todo">Todo</option>
@@ -215,28 +224,25 @@
     </section>
 
     <nav class="pasos" id="pasos" role="tablist">
-      <button role="tab" data-paso="camara"><span>1</span><b data-i18n="paso_camara">Cámara</b></button>
-      <button role="tab" data-paso="captura"><span>2</span><b data-i18n="paso_captura">Imágenes</b></button>
-      <button role="tab" data-paso="envuelta"><span>3</span><b data-i18n="paso_envuelta">Fase envuelta</b></button>
-      <button role="tab" data-paso="desenvuelta"><span>4</span><b data-i18n="paso_desenvuelta">Fase desenvuelta</b></button>
-      <button role="tab" data-paso="mascara"><span>5</span><b data-i18n="paso_mascara">Máscara</b></button>
-      <button role="tab" data-paso="profundidad"><span>6</span><b data-i18n="paso_profundidad">Profundidad</b></button>
-      <button role="tab" data-paso="nube"><span>7</span><b data-i18n="paso_nube">Nube de puntos</b></button>
-      <button role="tab" data-paso="medir"><span>8</span><b data-i18n="paso_medir">Medición</b></button>
-      <button role="tab" data-paso="escaneo" class="paso-aparte"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 0 6.5 6.5h-1.5A5 5 0 1 1 8 3V1.5Zm0 3.5a3 3 0 1 0 3 3H9.5A1.5 1.5 0 1 1 8 6.5V5Zm3.5-4 3 3-3 3V5H10V3h1.5Z"/></svg><b data-i18n="paso_escaneo">360°</b></button>
-      <button role="tab" data-paso="sistema" class="paso-aparte"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h12v9H9.5l.5 2H12v1.5H4V13h2l.5-2H2Zm1.5 1.5v6h9v-6Z"/></svg><b data-i18n="paso_sistema">Sistema</b></button>
-      <button role="tab" data-paso="archivos" class="paso-aparte"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3A1.5 1.5 0 0 1 3 1.5h3.2l1.5 1.8H13A1.5 1.5 0 0 1 14.5 4.8v7.7A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5Zm1.5 0v9.5h10V4.8H7l-1.5-1.8Z"/></svg><b data-i18n="paso_archivos">Archivos</b></button>
+      <button role="tab" data-paso="nube"><span></span><b data-i18n="paso_nube">Nube de puntos</b></button>
+      <button role="tab" data-paso="medir"><span></span><b data-i18n="paso_medir">Medición</b></button>
+      <button role="tab" data-paso="escaneo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 0 6.5 6.5h-1.5A5 5 0 1 1 8 3V1.5Zm0 3.5a3 3 0 1 0 3 3H9.5A1.5 1.5 0 1 1 8 6.5V5Zm3.5-4 3 3-3 3V5H10V3h1.5Z"/></svg><b data-i18n="paso_escaneo">360°</b></button>
+      <div class="diag" id="diag">
+        <button type="button" id="diag-boton" class="diag-boton" aria-haspopup="true" aria-expanded="false">
+          <span></span><b data-i18n="diagnostico">Diagnóstico</b><small id="diag-actual"></small><i class="diag-flecha" aria-hidden="true"></i></button>
+        <div class="diag-menu oculto" id="diag-menu" role="menu">
+          <button role="tab" data-paso="captura"><span></span><b data-i18n="paso_captura">Imágenes</b></button>
+          <button role="tab" data-paso="envuelta"><span></span><b data-i18n="paso_envuelta">Fase envuelta</b></button>
+          <button role="tab" data-paso="desenvuelta"><span></span><b data-i18n="paso_desenvuelta">Fase desenvuelta</b></button>
+          <button role="tab" data-paso="mascara"><span></span><b data-i18n="paso_mascara">Máscara</b></button>
+          <button role="tab" data-paso="profundidad"><span></span><b data-i18n="paso_profundidad">Profundidad</b></button>
+        </div>
+      </div>
       <button role="tab" data-paso="calibracion" class="paso-aparte"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 2.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg><b data-i18n="paso_calibracion">Calibración</b></button>
     </nav>
 
     <section class="panel" data-panel="camara">
-      <div class="camara-inactiva" id="camara-inactiva">
-        <p data-i18n="camara_inactiva">La cámara no está activa. Se muestra sola al capturar, o ábrela ahora para encuadrar y revisar el enfoque o la exposición.</p>
-        <div class="fila-casilla">
-          <button id="b-previa" class="primario" data-i18n="ver_camara">Ver cámara</button>
-          <button type="button" class="ayuda" data-i18n-ayuda="ayuda_ver_camara" data-i18n-etiqueta="ver_camara">?</button>
-        </div>
-      </div>
+      <div class="camara-inactiva oculto" id="camara-inactiva"></div>
       <div class="vivo oculto" id="vivo">
         <div class="vivo-marco">
           <img id="vivo-img" data-i18n-alt="vivo_alt" alt="Vista en vivo de la cámara">
@@ -248,11 +254,15 @@
           <label class="casilla"><input id="v-reticula" type="checkbox" checked> <span data-i18n="reticula">Retícula</span></label>
         </div>
         <div class="vivo-ajustes">
-          <label class="vivo-exp"><span data-i18n="exposicion">Exposición</span>
-            <input id="v-exposicion" type="range" min="0" max="1000" step="1" data-i18n-aria="exposicion">
-            <output id="v-exposicion-valor"></output>
+          <div class="vivo-exp"><span data-i18n="exposicion">Exposición</span>
+            <div class="segmentado exp-presets" role="group" data-i18n-aria="exposicion" aria-label="Exposición">
+              <button type="button" data-ms="4">4 ms</button><button type="button" data-ms="8">8 ms</button>
+              <button type="button" data-ms="12">12 ms</button><button type="button" data-ms="16">16 ms</button>
+            </div>
+            <label class="exp-manual"><span data-i18n="exp_manual">Otro:</span>
+              <input id="v-exposicion" type="text" inputmode="decimal" maxlength="5" autocomplete="off" data-i18n-aria="exposicion"> ms</label>
             <button type="button" class="ayuda" data-i18n-ayuda="ayuda_exposicion" data-i18n-etiqueta="exposicion">?</button>
-          </label>
+          </div>
           <span class="vivo-nitidez"><span data-i18n="nitidez">Nitidez</span>
             <meter id="v-nitidez" min="0" max="1" value="0"></meter><output id="v-nitidez-valor"></output>
             <button type="button" class="ayuda" data-i18n-ayuda="ayuda_nitidez" data-i18n-etiqueta="nitidez">?</button>
@@ -263,10 +273,7 @@
           <button id="b-cerrar-previa" class="oculto" data-i18n="cerrar_previa">Cerrar vista previa</button>
         </div>
       </div>
-      <div id="calidad-poses" class="calidad-poses oculto">
-        <h3 data-i18n="calidad_titulo">Control de las poses capturadas</h3>
-        <ol id="calidad-lista"></ol>
-      </div>
+
     </section>
 
     <section class="panel" data-panel="captura">

@@ -203,6 +203,10 @@ Las etapas corren en un orden fijo desde `pipeline.py` (`ETAPAS`):
     - `archivos.js`: pestaña Archivos;
     - `calibracion.js`: pestaña Calibración;
     - `mascara.js` y `medir.js`: pestañas Máscara y Medición;
+  - navegación: pestañas Nube, Medición y 360°; las etapas intermedias en el menú «Diagnóstico»
+    (`PASOS_DIAG`); Calibración a la derecha; Sistema y Archivos son íconos de la cabecera
+    (`data-ir`). La cámara no tiene pestaña: el panel `camara` se muestra solo al capturar o con
+    *Ver cámara* y al terminar vuelve a `est.pasoAntesCamara`;
   - textos de la interfaz en español e inglés en `estatico/i18n.js`. Todo texto visible nuevo va
     allí, en los dos idiomas: `data-i18n` en el HTML y `t("clave")` en el JS.
 

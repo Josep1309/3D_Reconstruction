@@ -186,6 +186,7 @@ function fijarExposicion(us) {
   aj.valores.CAM_EXPOSICION_US = { on: true, v: Math.round(us) };
   guardarAjustes();
   if ($("#ajustes").open) pintarAjustes();
+  if (typeof pintarExposicion === "function") pintarExposicion(us);
 }
 
 // Textos del diálogo que se generan aquí (al cambiar de idioma)

@@ -550,7 +550,7 @@ Tras regenerar los patrones hay que cargarlos en el LightCrafter con el software
 
   Si la pose **no sirve**, el proceso pregunta: Enter/`r` = repetirla (la mala va a la papelera),
   `s` = guardarla igual, `q` = terminar. En la interfaz son botones, y el resultado de cada pose
-  aparece en la pestaña Cámara.
+  aparece en la tarjeta Medir (control de las poses capturadas).
 - **Sin trigger** (Arduino apagado o desconectado): en vez de abortar todo el plan, pregunta si
   reintentar esa pose.
 - La exposición inicial es `CAM_EXPOSICION_US`, o la de **Ajustes → Cámara**. Durante la vista
@@ -1548,22 +1548,36 @@ servidor y recarga la página. Hasta entonces, el servidor sigue con el código 
 lo nuevo de Python (datos que muestra una pestaña, rutas nuevas) no aparece. No se puede reiniciar
 con un proceso en curso.
 
-Las tarjetas de la izquierda (**Medir**, *Proceso por etapas*, *Calibración*) se pliegan con un
-clic en su título; *Medir* recuerda si la dejaste plegada.
+Todos los cuadros de la izquierda (**Medir**, *Proceso por etapas*, *Poses*, *Calibración* y el
+*Registro*) se pliegan con un clic en su título (la flecha › / ⌄ lo indica) y recuerdan cómo los
+dejaste.
 
-Ocho pestañas de pasos y tres aparte: **Sistema** (estado del equipo, lista de comprobación antes
-de medir y espacio en disco), **Archivos** y **Calibración**. Arriba a la derecha están el
-**manual** (📖, también con la tecla `?`) y los **Ajustes** (⚙). Las pestañas de resultados siguen solas al proceso en curso
-cuando **Seguir la última** está activo:
+**Pestañas.** A la vista quedan las de uso diario: **Nube de puntos**, **Medición** y **360°**.
+Las etapas intermedias, útiles cuando algo sale mal, están en el menú **Diagnóstico ▾**:
+*Imágenes*, *Fase envuelta*, *Fase desenvuelta*, *Máscara* y *Profundidad*. El botón muestra al
+lado la que está abierta. **Calibración** está a la derecha; también se abre con un clic en el chip
+de calibración de la cabecera. El punto de color de cada pestaña indica si la pose ya tiene ese
+resultado (verde) o se está calculando (naranja). Con **Seguir la última** activo, al terminar una
+reconstrucción se salta solo a la nube de la pose nueva.
 
-1. **Cámara.** Todo lo de la cámara en un solo lugar. Se abre sola cuando la cámara se activa,
-   aunque estés en otra pestaña.
+En la cabecera, junto al manual (📖, también con la tecla `?`) y los **Ajustes** (⚙), dos íconos abren:
+- **Sistema** (🖥): estado del equipo, lista de comprobación antes de medir y espacio en disco. Los
+  indicadores de cámara y proyector también la abren;
+- **Archivos** (📁).
+
+Descripción de cada vista:
+
+1. **Cámara.** No tiene pestaña: aparece sola cuando la cámara se activa, aunque estés en otra
+   vista, y al terminar se vuelve a donde estabas.
    - **Vista previa para encuadrar** (marco verde): en cada pausa antes de una pose, con los
      botones *Continuar* y *Terminar* ahí mismo. Detalles en §19.3.
    - **Captura en vivo** (marco naranja, ~6 imágenes/s), con el avance de los 50 patrones.
-   - **Sin actividad:** el botón **Ver cámara** abre la vista previa sin capturar nada, para
-     encuadrar, enfocar o ajustar la exposición. Se cierra con *Cerrar vista previa*. En modo
-     demo muestra la captura elegida.
+   - **Ver cámara**, junto a *Capturar y reconstruir* en Medir, abre la vista previa sin capturar
+     nada, para encuadrar, enfocar o ajustar la exposición. Se cierra con *Cerrar vista previa*.
+     En modo demo muestra la captura elegida.
+   - **Exposición:** botones de 4, 8, 12 y 16 ms, o un valor propio en *Otro* (0.1–49 ms; con el
+     proyector HDMI a 60 Hz, ~16 ms como máximo). Queda guardada para las capturas siguientes.
+   - El **control de las poses capturadas** (si cada pose salió bien) aparece en la tarjeta Medir.
 2. **Imágenes.** Las 50 imágenes del ciclo de la pose, en carpetas:
    - franjas verticales (18 pasos, con su desfase);
    - franjas horizontales (18);
@@ -1832,7 +1846,7 @@ Enlace directo a una pose y un paso: `http://127.0.0.1:8000/#paso=desenvuelta&ca
 
 ### 19.3 Vista previa para encuadrar el objeto
 
-Con **Pausa antes de cada pose** activada (por defecto), en cada pausa la pestaña **Cámara**
+Con **Pausa antes de cada pose** activada (por defecto), en cada pausa la vista de **Cámara**
 muestra lo que ve la cámara **en tiempo real**, para acomodar el objeto antes de capturar. El botón
 **Ver cámara** abre la misma vista en cualquier momento, sin capturar.
 
@@ -1871,7 +1885,7 @@ posterior con el trigger del Arduino sin pérdidas (Δt 49.9 ms) y secuencia vá
   - si la pose no sirve: *Repetir la pose*, *Guardarla igual* y *Terminar*, con el motivo;
   - sin trigger: *Reintentar* y *Terminar*;
   - al organizar una captura sin categoría: *Plano*, *Objeto* y *Omitir*.
-- **Control de las poses capturadas.** Lista en la pestaña Cámara, con ✔ / ⚠ / ✖, la modulación
+- **Control de las poses capturadas.** Lista en la tarjeta Medir, con ✔ / ⚠ / ✖, la modulación
   H/V y el % saturado de cada pose.
 - Con *Terminar (q)* se sale sin capturar, así que la vista previa también sirve solo para
   revisar el encuadre o el enfoque.

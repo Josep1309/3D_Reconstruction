@@ -17,7 +17,10 @@ const FUENTE_TIPO = {
   Z: "reconstruida", error: "reconstruida",
 };
 // Pestaña a mostrar cuando aparece un resultado nuevo, y pestaña de cada etapa en curso
-const PASO_DE_CAMBIO = { organizada: "captura", relativa: "envuelta", absoluta: "desenvuelta", reconstruida: "nube" };
+// (con «Seguir la última» solo se salta a la nube: las etapas intermedias están en «Diagnóstico»)
+const PASO_DE_CAMBIO = { reconstruida: "nube" };
+// Pestañas del menú «Diagnóstico» y pestañas que no tienen botón (se abren desde la cabecera o solas)
+const PASOS_DIAG = ["captura", "envuelta", "desenvuelta", "mascara", "profundidad"];
 const PASO_DE_ETAPA = { previa: "camara", captura: "camara", organizar: "captura", fase_relativa: "envuelta", fase_absoluta: "desenvuelta", calibracion: "calibracion", reconstruccion: "profundidad" };
 
 const est = {
@@ -64,27 +67,32 @@ function agregarLog(texto) {
 }
 
 // ============================== exposición y nitidez (vista previa) ==============================
-// Escala logarítmica: 100 µs … 49 ms en el control deslizante (0…1000)
+// Valores predeterminados (4, 8, 12 y 16 ms) o uno a mano, en ms (0.1 … 49 ms)
 const EXP_MIN = 100, EXP_MAX = 49000;
-const expAControl = (us) => Math.round(1000 * Math.log(us / EXP_MIN) / Math.log(EXP_MAX / EXP_MIN));
-const controlAExp = (v) => Math.round(EXP_MIN * (EXP_MAX / EXP_MIN) ** (v / 1000) / 100) * 100;
-let temporizadorExp = null;
+
+function pintarExposicion(us = exposicionActual()) {
+  const ms = us / 1000;
+  for (const b of $$(".exp-presets button")) b.classList.toggle("activo", Math.abs(+b.dataset.ms - ms) < 0.05);
+  if (document.activeElement !== $("#v-exposicion")) $("#v-exposicion").value = +ms.toFixed(1);
+}
+
+async function aplicarExposicion(us) {
+  us = Math.round(Math.min(EXP_MAX, Math.max(EXP_MIN, us)) / 100) * 100;
+  pintarExposicion(us);
+  fijarExposicion(us);
+  try { await api("/api/camara", { exposicion_us: us }); } catch (err) { agregarLog(`[ERROR] ${err.message}`); }
+  est.nitidezMax = 0;  // la escala de nitidez cambia con la exposición
+}
 
 function iniciarExposicion() {
-  const control = $("#v-exposicion");
-  const mostrar = (us) => { $("#v-exposicion-valor").textContent = `${(us / 1000).toFixed(1)} ms`; };
-  control.value = expAControl(exposicionActual());
-  mostrar(exposicionActual());
-  control.addEventListener("input", () => {
-    const us = controlAExp(+control.value);
-    mostrar(us);
-    clearTimeout(temporizadorExp);
-    temporizadorExp = setTimeout(async () => {  // se aplica al soltar o tras una pausa breve
-      fijarExposicion(us);
-      try { await api("/api/camara", { exposicion_us: us }); } catch (err) { agregarLog(`[ERROR] ${err.message}`); }
-      est.nitidezMax = 0;  // la escala de nitidez cambia con la exposición
-    }, 250);
+  for (const b of $$(".exp-presets button")) b.addEventListener("click", () => aplicarExposicion(+b.dataset.ms * 1000));
+  const manual = $("#v-exposicion");
+  manual.addEventListener("change", () => {
+    const ms = parseFloat(String(manual.value).replace(",", "."));
+    if (Number.isFinite(ms) && ms > 0) aplicarExposicion(ms * 1000); else pintarExposicion();
   });
+  manual.addEventListener("keydown", (e) => { if (e.key === "Enter") manual.blur(); });
+  pintarExposicion();
 }
 
 function pintarNitidez(valor) {
@@ -148,7 +156,6 @@ function pintarEjecucion(e) {
   pintarAvisoError(e);
 
   $("#vivo").classList.toggle("oculto", !capturando);
-  $("#camara-inactiva").classList.toggle("oculto", capturando);
   if (!capturando) { est.vivo = null; $("#vivo").classList.remove("previa"); $("#vivo-img").removeAttribute("src"); }
   if (capturando && e.esperando && !est.vivo?.previa) {
     // Entre poses: se limpia la vista hasta que llegue la vista previa de la cámara
@@ -159,6 +166,8 @@ function pintarEjecucion(e) {
   }
   // Mientras la cámara está activa se muestra su pestaña (aunque «seguir» esté desactivado)
   if (capturando) mostrarPaso("camara");
+  // La cámara no tiene pestaña: al terminar la captura o cerrar la vista previa se vuelve a donde estaba
+  else if (est.paso === "camara") mostrarPaso(est.pasoAntesCamara || "nube");
   marcarEtapaEnCurso(e.ejecutando ? e.etapa : null, e.progreso);
   pintarAvance(e);
   actualizarBotonUsar();
@@ -312,12 +321,24 @@ function pintarPasos() {
   const p = infoPose() || {};
   const hecho = { captura: p.organizada, envuelta: p.relativa, desenvuelta: p.absoluta, mascara: p.mascara, profundidad: p.reconstruida, nube: p.reconstruida, medir: p.reconstruida };
   const enCurso = est.ejec.ejecutando ? PASO_DE_ETAPA[est.ejec.etapa] : null;
-  for (const b of $$("#pasos button")) {
+  for (const b of $$("#pasos button[data-paso]")) {
     const paso = b.dataset.paso;
     b.classList.toggle("hecho", !!hecho[paso]);
     b.classList.toggle("en-curso", paso === enCurso || (enCurso === "profundidad" && paso === "nube"));
     b.setAttribute("aria-selected", String(paso === est.paso));
   }
+  // «Diagnóstico»: marcado si la pestaña abierta es una de las suyas, con su nombre al lado
+  const diag = $("#diag-boton"), enDiag = PASOS_DIAG.includes(est.paso);
+  diag.setAttribute("aria-selected", String(enDiag));
+  diag.classList.toggle("hecho", !!p.organizada);
+  diag.classList.toggle("en-curso", PASOS_DIAG.includes(enCurso) && enCurso !== "profundidad");
+  $("#diag-actual").textContent = enDiag ? t(`paso_${est.paso}`) : "";
+  for (const b of $$(".boton-icono[data-ir]")) b.setAttribute("aria-pressed", String(b.dataset.ir === est.paso));
+}
+
+function abrirMenuDiag(abrir) {
+  $("#diag-menu").classList.toggle("oculto", !abrir);
+  $("#diag-boton").setAttribute("aria-expanded", String(abrir));
 }
 
 // ============================== borrar la pose elegida ==============================
@@ -348,7 +369,9 @@ function seleccionar(cat, pose) {
 }
 
 function mostrarPaso(paso) {
+  abrirMenuDiag(false);
   if (est.paso === paso) return;
+  if (paso === "camara" && est.paso !== "camara") est.pasoAntesCamara = est.paso;  // para volver al cerrarla
   est.paso = paso;
   for (const s of $$(".panel")) s.classList.toggle("visible", s.dataset.panel === paso);
   pintarPasos();
@@ -1015,11 +1038,13 @@ async function iniciar() {
   $("#b-cerrar-previa").addEventListener("click", () => responder(""));
   $("#aviso-version-reiniciar").addEventListener("click", reiniciarInterfaz);
   $("#aviso-version-cerrar").addEventListener("click", () => { est.versionCerrada = true; pintarAvisoVersion(false); });
-  // «Medir» plegable: se recuerda si quedó cerrada
-  try { if (localStorage.getItem("medir_cerrado") === "1") $("#t-medir").open = false; } catch (_) { /* sin almacenamiento */ }
-  $("#t-medir").addEventListener("toggle", () => {
-    try { localStorage.setItem("medir_cerrado", $("#t-medir").open ? "0" : "1"); } catch (_) { /* sin almacenamiento */ }
-  });
+  // Cuadros de la izquierda plegables: cada uno recuerda si quedó abierto o cerrado
+  for (const d of $$("aside.control details[id]")) {
+    try { const v = localStorage.getItem(`plegado_${d.id}`); if (v !== null) d.open = v === "0"; } catch (_) { /* sin almacenamiento */ }
+    d.addEventListener("toggle", () => {
+      try { localStorage.setItem(`plegado_${d.id}`, d.open ? "0" : "1"); } catch (_) { /* sin almacenamiento */ }
+    });
+  }
   $("#aviso-error-cerrar").addEventListener("click", () => { est.errorCerrado = est.ejec.error; pintarAvisoError(est.ejec); });
   $("#aviso-error-manual").addEventListener("click", () => window.abrirManual?.($("#aviso-error-manual").dataset.seccion));
   iniciarRegistro();
@@ -1041,7 +1066,15 @@ async function iniciar() {
     ejecutar({ latencia: true, etapas: {}, simular: $("#m-demo").checked ? "demo" : null });
   });
   $("#m-montaje").addEventListener("change", cambiarMontaje);
-  for (const b of $$("#pasos button")) b.addEventListener("click", () => mostrarPaso(b.dataset.paso));
+  for (const b of $$("#pasos button[data-paso]")) b.addEventListener("click", () => mostrarPaso(b.dataset.paso));
+  $("#diag-boton").addEventListener("click", (e) => { e.stopPropagation(); abrirMenuDiag($("#diag-menu").classList.contains("oculto")); });
+  document.addEventListener("click", (e) => { if (!e.target.closest("#diag")) abrirMenuDiag(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") abrirMenuDiag(false); });
+  // Cabecera: Sistema y Archivos (íconos), la calibración (chip) y los chips de hardware abren su pestaña
+  for (const b of $$(".boton-icono[data-ir]")) b.addEventListener("click", () => mostrarPaso(b.dataset.ir));
+  const irCalib = () => mostrarPaso("calibracion");
+  $("#chip-calib").addEventListener("click", irCalib);
+  $("#chip-calib").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); irCalib(); } });
   for (const b of $$(".segmentado.color button")) b.addEventListener("click", () => {
     $$(".segmentado.color button").forEach((x) => x.classList.toggle("activo", x === b));
     est.visor?.setColor(b.dataset.color);
@@ -1080,7 +1113,7 @@ async function iniciar() {
   if (h.get("cat") && est.poses[h.get("cat")]) est.cat = h.get("cat");
   if (h.get("pose")) { est.pose = h.get("pose"); $("#v-seguir").checked = false; }
   pintarSelectores(); pintarListaPoses(); pintarMetricas();
-  mostrarPaso(h.get("paso") || (infoPose()?.reconstruida ? "nube" : "captura"));
+  mostrarPaso(h.get("paso") && h.get("paso") !== "camara" ? h.get("paso") : "nube");
   window.addEventListener("hashchange", () => {  // enlaces directos sin recargar la página
     const h2 = new URLSearchParams(location.hash.slice(1));
     if (h2.get("pose")) $("#v-seguir").checked = false;

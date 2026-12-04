@@ -61,6 +61,14 @@ class Manejador(BaseHTTPRequestHandler):
     def log_message(self, formato, *args):  # silencio: el registro útil va a la web
         pass
 
+    def handle(self) -> None:
+        """El navegador puede cerrar la conexión antes de la respuesta (recargar la página o cerrar la
+        pestaña mientras se busca el hardware): no es un error del servidor, no se imprime la traza."""
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+
     # --- utilidades ---
     def _enviar(self, codigo: int, cuerpo: bytes, tipo: str, extra: dict | None = None) -> None:
         self.send_response(codigo)
@@ -233,6 +241,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._error(404, f"no disponible todavía: {exc}")
         except (ValueError, KeyError) as exc:
             return self._error(400, str(exc))
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            raise  # el navegador ya no espera la respuesta (handle lo silencia)
         except (OSError, EOFError, zipfile.BadZipFile) as exc:  # p. ej. .npz a medio escribir (versión vieja)
             return self._error(503, f"reintentar: {exc}")
 
@@ -403,6 +413,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._error(409, str(exc))
         except FileNotFoundError as exc:
             return self._error(404, str(exc))
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            raise  # el navegador ya no espera la respuesta (handle lo silencia)
         except (ValueError, KeyError, OSError) as exc:
             return self._error(400, str(exc))
 

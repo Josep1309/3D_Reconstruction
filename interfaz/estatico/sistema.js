@@ -186,7 +186,7 @@ function pintarHardware() {
 
 function iniciarHardware() {
   for (const id of ["#chip-camara", "#chip-proyector"]) {
-    $(id).addEventListener("click", () => { hw.cerrado = false; buscarHardware(true); });
+    $(id).addEventListener("click", () => { hw.cerrado = false; mostrarPaso("sistema"); buscarHardware(true); });
   }
   $("#aviso-hw-reintentar").addEventListener("click", () => buscarHardware(true));
   $("#aviso-hw-cerrar").addEventListener("click", () => { hw.cerrado = true; pintarHardware(); });

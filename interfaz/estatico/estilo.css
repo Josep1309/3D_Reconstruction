@@ -105,8 +105,18 @@ button, input, select { font: inherit; color: inherit; }
   padding: 14px; box-shadow: var(--sombra); display: flex; flex-direction: column; gap: 10px;
 }
 details.tarjeta > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; }
-details.tarjeta > summary::after { content: "▸"; color: var(--texto-2); transition: transform .15s; }
-details.tarjeta[open] > summary::after { transform: rotate(90deg); }
+details.tarjeta > summary::after, .registro > summary::after {
+  content: ""; width: 8px; height: 8px; flex: none; margin: 0 4px 0 12px;
+  border-right: 2px solid var(--texto-2); border-bottom: 2px solid var(--texto-2);
+  transform: rotate(-45deg); transition: transform .15s;
+}
+details.tarjeta[open] > summary::after, .registro[open] > summary::after { transform: rotate(45deg); }
+details.tarjeta > summary:hover::after, .registro > summary:hover::after { border-color: var(--acento); }
+.registro > summary { list-style: none; }
+.registro > summary::-webkit-details-marker { display: none; }
+.registro > summary .registro-titulo { order: 0; }
+.registro > summary::after { order: 1; margin-left: auto; }
+.registro > summary .registro-herramientas { order: 2; }
 details.tarjeta > summary::-webkit-details-marker { display: none; }
 details.tarjeta:not([open]) { gap: 0; }
 
@@ -501,7 +511,10 @@ body.sin-scroll { overflow: hidden; }
 .vivo-ajustes { display: none; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 0 12px 10px; background: var(--superficie); font-size: 13px; }
 .vivo.previa .vivo-ajustes { display: flex; }
 .vivo-exp, .vivo-nitidez { display: inline-flex; align-items: center; gap: 8px; }
-.vivo-exp input[type=range] { width: min(260px, 50vw); accent-color: var(--acento); }
+.exp-presets { border: 1px solid var(--borde); background: var(--superficie-2); }
+.exp-presets button { padding: 4px 10px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.exp-manual { display: inline-flex; align-items: center; gap: 6px; color: var(--texto-2); }
+.exp-manual input { width: 72px; padding: 4px 6px; font-variant-numeric: tabular-nums; }
 .vivo-exp output, .vivo-nitidez output { font-variant-numeric: tabular-nums; min-width: 52px; color: var(--texto-2); }
 .vivo-nitidez meter { width: 120px; }
 #vivo-texto.sin-tablero { color: var(--error); font-weight: 600; }
@@ -719,11 +732,33 @@ a.boton:hover { border-color: var(--texto-2); }
 .md-item.vieja .md-ver span { color: #c98a00; }
 .md-item .md-x { padding: 0 10px; }
 .md-fila { display: flex; gap: 6px; flex-wrap: wrap; }
-/* Con 8 pasos + 3 pestañas aparte no caben en una fila: pasan a otra en vez de quedar ocultas */
-.pasos { flex-wrap: wrap; overflow-x: visible; row-gap: 2px; }
-.pasos button { flex: 0 1 auto; padding: 6px 10px; }
-.pasos button.paso-aparte { flex: 0 1 auto; }
-.pasos button[data-paso="sistema"] { margin-left: auto; }
+/* Pestañas: Nube, Medición y 360° a la vista; el resto en «Diagnóstico ▾»; Calibración a la derecha */
+.pasos { flex-wrap: wrap; overflow: visible; row-gap: 2px; align-items: stretch; }
+.pasos button { flex: 0 1 auto; padding: 7px 14px; }
+.pasos button.paso-aparte { margin-left: auto; }
+.pasos button span { width: 8px; height: 8px; border-width: 1.5px; font-size: 0; }
+.diag { position: relative; display: flex; }
+.diag-boton small { color: var(--acento); font-weight: 600; }
+.diag-boton small:not(:empty)::before { content: "· "; color: var(--texto-2); }
+.diag-flecha { width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg); transition: transform .15s; }
+.diag-boton[aria-expanded=true] .diag-flecha { transform: translateY(1px) rotate(-135deg); }
+.diag-menu {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; min-width: 200px; display: flex; flex-direction: column;
+  padding: 4px; background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .14);
+}
+.diag-menu.oculto { display: none; }
+.diag-menu button { justify-content: flex-start; padding: 8px 12px; border-radius: 6px; }
+.diag-menu button:hover { background: var(--superficie-2); color: var(--texto); }
+/* Sistema y Archivos: íconos de la cabecera; marcado el que está abierto */
+.boton-icono svg.ico16 { width: 17px; height: 17px; fill-rule: evenodd; }
+.boton-icono[aria-pressed=true] { color: var(--acento); border-color: var(--acento); }
+.chip-boton { cursor: pointer; }
+.chip-boton:hover, .chip-hw:hover { border-color: var(--acento); }
+.medir-botones { display: flex; flex-direction: column; gap: 6px; }
+.medir-botones #b-previa { padding: 5px 12px; font-size: 13px; }
+.tarjeta .calidad-poses { margin-top: 0; }
 
 .md-3d { position: relative; height: min(70vh, 640px); background: var(--lienzo); border-radius: var(--radio); overflow: hidden; }
 .md-3d canvas { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
