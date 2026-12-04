@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Instala el sistema de reconstrucción 3D por franjas en este computador (Linux).
 #
-#   ./instalar.sh                         entorno de Python + dependencias + verificación
+#   ./instalar.sh                         entorno de Python + dependencias + patrones + verificación
 #   ./instalar.sh --pyspin archivo.whl    además instala PySpin (cámara FLIR; requiere el Spinnaker SDK)
 #   ./instalar.sh --udev                  además permite usar el LightCrafter sin sudo (pide la clave)
 #   ./instalar.sh --python /usr/bin/python3.10   usa ese intérprete para crear el entorno
+#   ./instalar.sh --sin-verificar         no corre verificar.py al final
+#   ./instalar.sh --montaje hdmi_dell     deja en uso ese montaje (hdmi_dell o lightcrafter)
 #
 # Se puede ejecutar varias veces: lo que ya está hecho se omite. Detalles: MANUAL.md §20.
 set -euo pipefail
@@ -15,8 +17,9 @@ PYTHON=""
 WHL_PYSPIN=""
 UDEV=0
 VERIFICAR=1
+MONTAJE=""
 
-ayuda() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
+ayuda() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; }
 ok()    { printf '  \033[32m✔\033[0m %s\n' "$*"; }
 aviso() { printf '  \033[33m⚠\033[0m %s\n' "$*"; }
 error() { printf '  \033[31m✖\033[0m %s\n' "$*" >&2; exit 1; }
@@ -26,6 +29,7 @@ while [[ $# -gt 0 ]]; do
     --python) PYTHON="$2"; shift 2 ;;
     --pyspin) WHL_PYSPIN="$2"; shift 2 ;;
     --udev) UDEV=1; shift ;;
+    --montaje) MONTAJE="$2"; shift 2 ;;
     --sin-verificar) VERIFICAR=0; shift ;;
     -h|--help) ayuda; exit 0 ;;
     *) echo "Opción desconocida: $1"; ayuda; exit 1 ;;
@@ -97,16 +101,32 @@ else
   aviso "Regla udev no instalada: para configurar el proyector sin sudo usa ./instalar.sh --udev"
 fi
 
-# ---------------------------------------------------------------- 6. Patrones del proyector
-if [[ $(ls recursos/patterns/secuencia_completa_bmp/f_*.bmp 2>/dev/null | wc -l) -lt 50 ]]; then
-  echo "== Generando los 50 patrones del proyector…"
-  .env/bin/python -m captura.secuencia_patrones >/dev/null
-  ok "Patrones en recursos/patterns/secuencia_completa_bmp/ (deben coincidir con los cargados en el LightCrafter)"
+# ---------------------------------------------------------------- 6. Patrones de los dos montajes
+for m in lightcrafter hdmi_dell; do
+  DIR="$(TESIS_MONTAJE=$m .env/bin/python -c 'from datos_sistema import configuracion as c; print(c.DIR_PATRONES)')"
+  N="$(TESIS_MONTAJE=$m .env/bin/python -c 'from datos_sistema import configuracion as c; print(c.IMAGENES_POR_CICLO)')"
+  if [[ $(ls "$DIR"/f_*.bmp 2>/dev/null | wc -l) -lt $N ]]; then
+    TESIS_MONTAJE=$m .env/bin/python -m captura.secuencia_patrones >/dev/null
+    ok "Patrones de '$m' generados en ${DIR#"$RAIZ"/}"
+  else
+    ok "Patrones de '$m' presentes"
+  fi
+done
+
+# ---------------------------------------------------------------- 7. Montaje en uso
+if [[ -n "$MONTAJE" ]]; then
+  .env/bin/python -c "
+import sys
+from datos_sistema import configuracion as c, montajes
+c.DATOS.mkdir(parents=True, exist_ok=True)
+montajes.fijar(sys.argv[1])
+print('  \033[32m✔\033[0m Montaje en uso:', c.MONTAJES[sys.argv[1]]['nombre'])" "$MONTAJE" \
+    || error "Montaje desconocido: '$MONTAJE' (usa hdmi_dell o lightcrafter)"
 else
-  ok "Patrones del proyector presentes"
+  ok "Montaje en uso: $(.env/bin/python -c 'from datos_sistema import configuracion as c; print(c.MONTAJE_INFO["nombre"])') (se cambia en la interfaz o con --montaje)"
 fi
 
-# ---------------------------------------------------------------- 7. Verificación
+# ---------------------------------------------------------------- 8. Verificación
 if [[ $VERIFICAR -eq 1 ]]; then
   echo
   .env/bin/python verificar.py || true

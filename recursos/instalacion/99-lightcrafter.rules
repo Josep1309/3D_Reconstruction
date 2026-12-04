@@ -1,6 +1,6 @@
 # Acceso al TI DLP LightCrafter 4500 (controlador DLPC350, USB 0451:6401) sin sudo.
 # Lo instala ./instalar.sh --udev, o a mano:
-#   sudo cp instalacion/99-lightcrafter.rules /etc/udev/rules.d/
+#   sudo cp recursos/instalacion/99-lightcrafter.rules /etc/udev/rules.d/
 #   sudo udevadm control --reload-rules && sudo udevadm trigger
 # y desconectar/conectar el cable USB del proyector.
 #

@@ -1,68 +1,77 @@
 # Reconstrucción 3D por proyección de franjas (phase shifting + código Gray)
 
-Sistema cámara–proyector que reconstruye la forma 3D de un objeto. Un proyector **TI DLP
-LightCrafter 4500** proyecta franjas binarias desplazadas y código Gray, y una cámara **FLIR
-Blackfly S**, disparada por el mismo pulso de un **Arduino**, las captura. Luego se calcula la fase,
-se desenvuelve con el código Gray, se obtienen las coordenadas del proyector y se triangula cada
-píxel con la calibración estéreo cámara–proyector.
+Sistema cámara–proyector que reconstruye la forma 3D de un objeto. Un proyector proyecta franjas
+desplazadas y código Gray, y una cámara **FLIR Blackfly S** sincronizada las captura. Luego se
+calcula la fase, se desenvuelve con el código Gray, se obtienen las coordenadas del proyector y se
+triangula cada píxel con la calibración estéreo cámara–proyector.
+
+Dos montajes, cada uno con su calibración y sus patrones:
+
+- **HDMI** (de uso normal): proyector **Dell M318WL** (1280×800) como segunda pantalla; el VSYNC
+  dispara la cámara a 60 Hz. Franjas binarias o sinusoidales.
+- **LightCrafter**: **TI DLP LightCrafter 4500** con la secuencia en su memoria y un **Arduino**
+  que dispara proyector y cámara a 20 Hz.
 
 Adaptación a Python de los scripts de MATLAB de `recursos/Matlab_Codes/Codes/`.
 
 **📖 La documentación completa está en [`docs/MANUAL.md`](docs/MANUAL.md)**: teoría, uso, cada etapa,
 funciones principales, diagnóstico y correspondencia con el MATLAB.
 
-## Inicio rápido
+## Instalación en otro computador
 
-**Interfaz web** (control de todo el proceso, vista en vivo, fases y nube de puntos 3D):
+Funciona en **Linux** y **Windows 10/11** (64 bits). Paso a paso y problemas frecuentes: §20 del
+manual (Windows en §20.9, cámara en §20.3).
+
+**Linux:**
 
 ```bash
-cd ~/Documents/Tesis
-.env/bin/python interfaz/servidor.py      # abre http://127.0.0.1:8000
+git clone https://github.com/Josep1309/3D_Reconstruction.git Tesis && cd Tesis
+./instalar.sh --montaje hdmi_dell              # entorno + dependencias + patrones + verificación
+./instalar.sh --pyspin <spinnaker_python…whl>  # para capturar (requiere el Spinnaker SDK)
+./instalar.sh --udev                           # solo LightCrafter: usarlo sin sudo
+.env/bin/python verificar.py                   # dice qué falta y dónde buscar la solución
+```
+
+**Windows** (en una consola `cmd`, dentro de la carpeta):
+
+```bat
+git clone https://github.com/Josep1309/3D_Reconstruction.git Tesis
+cd Tesis
+instalar.bat -Montaje hdmi_dell -PySpin C:\ruta\spinnaker_python-…-cp310-cp310-win_amd64.whl
+verificar.bat
+```
+
+`instalar.bat` ofrece instalar Python 3.10 si falta y crea el acceso directo **«Reconstrucción
+3D»** en el escritorio. Los dos instaladores se pueden repetir: omiten lo que ya está hecho.
+
+Los datos (`datos/`) no van en git: cópialos aparte si los necesitas (§20.6). La calibración sí
+viaja con el código (`calibraciones/`, una por montaje).
+
+## Uso
+
+**Interfaz web** (control de todo el proceso, vista en vivo, nube de puntos 3D y mediciones):
+
+```bash
+.env/bin/python interfaz/servidor.py      # Linux; abre http://127.0.0.1:8000
+iniciar_interfaz.bat                      # Windows (o el acceso directo del escritorio)
 ```
 
 Tiene un *modo demo* con cámara simulada para probarla sin el montaje (§19 del manual).
 
-**Por script:**
-
-```bash
-.env/bin/python pipeline.py
-```
-
-Se configura editando la cabecera de `pipeline.py` (qué etapas correr) y `configuracion.py`
-(parámetros físicos y umbrales).
+**Por script:** `.env/bin/python pipeline.py`. Se configura editando la cabecera de `pipeline.py`
+(qué etapas correr) y `datos_sistema/configuracion.py` (parámetros físicos y umbrales).
 
 | Quiero… | Etapas en `True` en `pipeline.py` |
 |---|---|
 | Medir objetos (sistema ya calibrado) | `captura`, `organizar`, `fase_relativa`, `fase_absoluta`, `reconstruccion`, `visualizacion` |
-| Recalibrar | Lo mismo con `CAPTURA_CATEGORIA = "patron"` (10–15 poses) y además `calibracion` |
-| Procesar capturas copiadas a `capturas/` | `organizar` → `reconstruccion` |
+| Recalibrar | Lo mismo con `CAPTURA_CATEGORIA = "patron"` (12–16 poses) y además `calibracion` |
+| Procesar capturas copiadas a `datos/capturas/` | `organizar` → `reconstruccion` |
 | Ver resultados ya calculados | `visualizacion` |
 
-La calibración es **opcional**: si no se activa, se usa la guardada en `calibraciones/`
-(versionada en git, viaja con el código). Las poses ya procesadas se reutilizan.
+## Estado actual (montaje HDMI, 3-dic-2026)
 
-## Instalación en otro computador
-
-```bash
-git clone <url> Tesis && cd Tesis
-./instalar.sh                    # entorno Python + dependencias + patrones + verificación
-./instalar.sh --udev             # opcional: LightCrafter sin sudo
-./instalar.sh --pyspin <wheel>   # opcional: cámara FLIR (requiere el Spinnaker SDK)
-.env/bin/python verificar.py     # dice qué falta y dónde buscar la solución
-```
-
-La instalación de la cámara (Spinnaker SDK + PySpin) está explicada paso a paso en el §20.3 de
-[`docs/MANUAL.md`](docs/MANUAL.md). Los problemas frecuentes de cada etapa, con su causa y solución, están
-en el §16.
-
-## Estado actual (montaje del 2026-11-24)
-
-- Calibración en uso: 7 poses del patrón, RMS estéreo **0.59 px**, línea base de 95.3 mm (casi
-  vertical).
-- Error de planitud en los planos de referencia de esa sesión: **≈ 0.62 mm**.
-- Pendiente físico (ver `AUDITORIA.md` §5):
-  - medir el tamaño real del tablero, porque hoy hay ~1 % de incertidumbre de escala;
-  - agregar alguna pose del tablero en el borde izquierdo de la imagen: hoy se cubren 11 de 12 zonas
-    del proyector que ve la cámara. Ver el mapa de cobertura en la pestaña Calibración.
-- La interfaz web solo muestra y procesa la configuración vigente del montaje (§9.1 del manual).
-  Lo anterior queda en la pestaña *Archivos*.
+- Calibración en uso: 16 poses del patrón, 2 coeficientes de distorsión (k1, k2), RMS estéreo
+  **0.59 px**.
+- Planitud del plano de referencia en el HDMI: 0.31–0.35 mm con la sesión del 26-nov y 0.64 mm con
+  la calibración de 8 poses del 3-dic; falta medirla con la de 16 poses.
+- Pendiente físico: medir el tamaño real del tablero (hoy hay ~1 % de incertidumbre de escala).

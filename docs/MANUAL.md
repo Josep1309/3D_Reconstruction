@@ -2203,14 +2203,15 @@ El proyecto se mueve entre computadores como un repositorio git. Lo que **viaja 
 - el código y la interfaz web;
 - la documentación;
 - la lista de dependencias (`requirements.txt`);
-- la regla udev del proyector (`instalacion/`);
-- la **calibración vigente y su historial** (`calibraciones/`).
+- la regla udev del LightCrafter (`recursos/instalacion/`);
+- la **calibración vigente y su historial**, de cada montaje (`calibraciones/` para el LightCrafter
+  y `calibraciones/hdmi_dell/` para el HDMI).
 
 Lo que **no viaja**, porque pesa mucho o depende del equipo:
 
-- el entorno de Python (`.env/`), que se recrea con `instalar.sh`;
-- los datos (`capturas/`, `capturas_ordenadas/`, `resultados/`), que se copian aparte;
-- los patrones `.bmp`, que se regeneran solos;
+- el entorno de Python (`.env/`), que se recrea con `instalar.sh` o `instalar.bat`;
+- los datos (`datos/`: capturas, resultados y los `.json` de estado), que se copian aparte (§20.6);
+- los patrones `.bmp`, que los genera el instalador;
 - el SDK de la cámara, que se instala aparte (§20.3).
 
 ### 20.1 Requisitos
@@ -2220,24 +2221,34 @@ Lo que **no viaja**, porque pesa mucho o depende del equipo:
 - **Python 3.10** (recomendado). Funciona desde 3.9, pero el wheel de PySpin debe corresponder
   exactamente a la versión de Python. En Ubuntu: `sudo apt install python3.10 python3.10-venv`.
 - **git**, y unos 5 GB libres por cada sesión de capturas.
+- **Internet** durante la instalación (pip descarga numpy, OpenCV y matplotlib).
+- Para el montaje **HDMI**: el proyector conectado como **pantalla extendida** (no duplicada) a
+  1280×800 y 60 Hz. En Linux funciona con Xorg o con Wayland (probado en Ubuntu 22.04 con Wayland:
+  la ventana de OpenCV usa XWayland y `xrandr` ve las pantallas).
 
 ### 20.2 Instalación rápida
 
+Linux (Windows en §20.9):
+
 ```bash
-git clone <url-del-repositorio> Tesis      # o copia la carpeta del proyecto
+git clone https://github.com/Josep1309/3D_Reconstruction.git Tesis   # público: sin credenciales
 cd Tesis
-./instalar.sh                              # entorno .env + dependencias + patrones + verificación
-./instalar.sh --udev                       # (opcional) LightCrafter sin sudo; pide la clave
-./instalar.sh --pyspin ~/Descargas/spinnaker_python-…-cp310-…whl   # (opcional) cámara, ver §20.3
+./instalar.sh --montaje hdmi_dell          # entorno .env + dependencias + patrones + verificación
+./instalar.sh --pyspin ~/Descargas/spinnaker_python-…-cp310-…whl   # (para capturar) cámara, §20.3
+./instalar.sh --udev                       # (solo LightCrafter) usarlo sin sudo; pide la clave
+.env/bin/python interfaz/servidor.py       # abre la interfaz en http://127.0.0.1:8000
 ```
 
 `instalar.sh` se puede ejecutar varias veces: omite lo que ya está hecho. Pasos:
 
 1. Busca Python 3.10 (o 3.x; con `--python RUTA` se elige otro).
 2. Crea el entorno `.env/` e instala `requirements.txt`.
-3. Opcionalmente, instala PySpin y la regla udev.
-4. Genera los patrones si faltan.
-5. Ejecuta `verificar.py`.
+3. Opcionalmente, instala PySpin (`--pyspin`) y la regla udev (`--udev`).
+4. Genera los patrones de **los dos montajes** si faltan (las franjas sinusoidales del HDMI se
+   generan solas en la primera captura que las use).
+5. Deja en uso el montaje de `--montaje` (`hdmi_dell` o `lightcrafter`). Sin la opción, un equipo
+   nuevo arranca con el **LightCrafter**: se cambia también en la tarjeta Medir de la interfaz.
+6. Ejecuta `verificar.py` (`--sin-verificar` lo omite).
 
 **Sobre las versiones** (`requirements.txt`): numpy 1.26.4, **opencv-python 4.11.0.86** y
 matplotlib 3.10.9.
@@ -2318,7 +2329,7 @@ Para que sea permanente, añade `usbcore.usbfs_memory_mb=1000` a `GRUB_CMDLINE_L
 ### 20.4 Permisos del LightCrafter (regla udev)
 
 El proyector se controla por USB-HID (`/dev/hidrawX`), que por defecto solo puede abrir root.
-La regla `instalacion/99-lightcrafter.rules` da acceso al usuario sin sudo:
+La regla `recursos/instalacion/99-lightcrafter.rules` da acceso al usuario sin sudo:
 
 ```bash
 ./instalar.sh --udev        # copia la regla a /etc/udev/rules.d/ y recarga udev
@@ -2329,13 +2340,15 @@ Después desconecta y conecta el USB del proyector. Alternativa temporal, hasta 
 
 ### 20.5 La calibración viaja con el código
 
-La calibración vigente está en **`calibraciones/`**, versionada en git:
+La calibración vigente de cada montaje está versionada en git: **`calibraciones/`**
+(LightCrafter) y **`calibraciones/hdmi_dell/`** (HDMI), cada una con:
 
-- `Estereo_TSC_0_2.npz`;
-- `Estereo_TSC_0_2_J.npz`;
-- `Estereo_TSC_0_2.json`.
+- `Estereo_TSC_0_2.npz` (la que usa la reconstrucción);
+- `Estereo_TSC_0_2_J.npz` (variante conjunta);
+- `Estereo_TSC_0_2.json` (resumen y errores);
+- `Estereo_TSC_0_2_puntos.npz` (correspondencias, para la pestaña Calibración).
 
-Son unos 15 KB. Así, al clonar el proyecto en otro computador conectado **al mismo montaje** se
+Son unos 50 KB. Así, al clonar el proyecto en otro computador conectado **al mismo montaje** se
 puede reconstruir sin recalibrar.
 
 - **Cada recalibración** sobrescribe esos tres archivos, **queda en uso de inmediato** (también
@@ -2372,11 +2385,12 @@ puede reconstruir sin recalibrar.
 
 ### 20.6 Los datos
 
-`capturas/` (crudas), `capturas_ordenadas/` y `resultados/` no están en git: pesan varios GB.
-Opciones:
+`datos/` no está en git: pesa varios GB. Opciones:
 
-- **Copiar solo `capturas/`.** Lo demás se regenera con el pipeline: organizar, fases y
-  reconstrucción.
+- **Copiar `datos/` completa** a la carpeta del proyecto en el otro equipo: todo queda igual.
+- **Copiar solo lo imprescindible:** `capturas/` y los `.json` de `datos/` (montaje, ajustes,
+  mediciones, notas, procesos de captura y configuración elegida). `capturas_ordenadas/` y
+  `resultados/` se regeneran con el pipeline (organizar, fases y reconstrucción).
 - **Usarlas desde un disco externo** sin copiarlas:
   `TESIS_DIR_DATOS=/media/disco/tesis .env/bin/python interfaz/servidor.py`. La variable vale
   para el pipeline, la interfaz y `verificar.py`.
@@ -2393,8 +2407,9 @@ Revisa, en orden:
 1. versión de Python y entorno virtual;
 2. paquetes y versiones;
 3. PySpin y la cámara (modelo, serie y resolución);
-4. regla udev, detección y respuesta del LightCrafter;
-5. los 50 patrones;
+4. el proyector del montaje en uso: regla udev, detección y respuesta del LightCrafter, o la pantalla
+   HDMI y su resolución;
+5. los patrones del montaje en uso (50 en el LightCrafter, 52 en el HDMI);
 6. la calibración: existencia, período, resolución de la cámara, cobertura y cambios sin commit;
 7. la carpeta de datos (escritura y espacio libre);
 8. el puerto de la interfaz.
@@ -2404,21 +2419,34 @@ código 0 si no hay errores (✖); las advertencias (⚠) no impiden usar el sis
 
 ### 20.8 Lista para mover el proyecto a otro computador
 
-En el equipo de origen:
+**En el equipo de origen:**
 
-1. `git status` sin cambios pendientes, en particular en `calibraciones/`.
-2. `git push` al repositorio remoto, o copiar la carpeta del proyecto sin `.env/`.
-3. Si hacen falta los datos, copiar `capturas/` (o tenerlas en un disco externo).
+1. `git status` sin cambios pendientes, en particular en `calibraciones/`; luego `git push`. Si una
+   calibración no se va a subir, llévala con *Exportar para otro equipo (.zip)* (§20.5).
+2. Si hacen falta los datos, copia `datos/` (§20.6) a un disco externo.
 
-En el equipo de destino:
+**En el equipo de destino** (Linux | Windows):
 
-1. `git clone …` y `cd Tesis`.
-2. `./instalar.sh`. Si se va a capturar, también `--pyspin …` (§20.3); si se va a configurar el
-   proyector, `--udev`.
-3. `.env/bin/python verificar.py`, con la cámara y el proyector conectados.
-4. Prueba rápida sin hardware: interfaz web → *Modo demo* → *Capturar y reconstruir*.
-5. Con el montaje real, captura un plano de referencia y comprueba que el error de planitud sea
-   el esperado (≈ 0.5 mm). Si es mucho mayor, algo cambió en el montaje: recalibra.
+| Paso | Linux | Windows |
+|---|---|---|
+| 1. Requisitos | Python 3.10 + `python3.10-venv`, git | git; Python 3.10 lo ofrece el instalador |
+| 2. Cámara (para capturar) | Spinnaker SDK + wheel PySpin `linux_x86_64` (§20.3) | Spinnaker SDK + wheel `win_amd64` (§20.9) |
+| 3. Código | `git clone https://github.com/Josep1309/3D_Reconstruction.git Tesis` | igual (o copia la carpeta sin `.env`) |
+| 4. Instalar | `./instalar.sh --montaje hdmi_dell --pyspin <whl>` | `instalar.bat -Montaje hdmi_dell -PySpin <whl>` |
+| 5. Proyector HDMI | Configuración → Pantallas: extendida, 1280×800, 60 Hz | Configuración → Pantalla: *Extender*, 1280×800, 60 Hz, escala 100 % |
+| 6. Datos (opcional) | copiar `datos/` al proyecto | igual |
+| 7. Verificar | `.env/bin/python verificar.py` | `verificar.bat` |
+| 8. Abrir la interfaz | `.env/bin/python interfaz/servidor.py` | acceso directo «Reconstrucción 3D» |
+
+Ya en la interfaz:
+
+9. Los **indicadores de la cabecera** (Cámara, Proyector) deben estar en verde.
+10. Comprueba el **montaje** en la tarjeta Medir.
+11. ⚙ Ajustes → Proyector → **Medir la latencia** (cada computador y sistema compone las ventanas
+    distinto: no supongas la misma).
+12. Prueba rápida sin hardware: *Modo demo* → *Capturar y reconstruir*.
+13. Con el montaje real, captura un **plano de referencia** y revisa la planitud (≈ 0.5 mm). Si es
+    mucho mayor, el montaje cambió respecto de la calibración: recalibra.
 
 ### 20.9 Instalación en Windows
 
@@ -2438,15 +2466,23 @@ el LightCrafter también, con `hidapi` en vez de `/dev/hidraw`.
 
 **Pasos:**
 
-1. `git clone <url-del-repositorio> Tesis` (o copia la carpeta).
-2. En la carpeta, doble clic en **`instalar.bat`**. Para la cámara, desde una consola:
-   `instalar.bat -PySpin C:\ruta\spinnaker_python-…-cp310-cp310-win_amd64.whl`. Hace lo mismo que
-   `instalar.sh`: entorno `.env\`, dependencias (más `hidapi`), PySpin, los patrones de **los dos
-   montajes** y un acceso directo **«Reconstrucción 3D»** en el escritorio. Se puede repetir.
+1. `git clone https://github.com/Josep1309/3D_Reconstruction.git Tesis` (o copia la carpeta).
+2. En la carpeta, doble clic en **`instalar.bat`**. Con opciones, desde una consola (`cmd`) en la
+   carpeta:
+   `instalar.bat -Montaje hdmi_dell -PySpin C:\ruta\spinnaker_python-…-cp310-cp310-win_amd64.whl`.
+   Hace lo mismo que `instalar.sh`:
+   - entorno `.env\` y dependencias (más `hidapi`);
+   - PySpin;
+   - los patrones de **los dos montajes**;
+   - el montaje en uso (`-Montaje`; sin él, un equipo nuevo arranca con el LightCrafter);
+   - un acceso directo **«Reconstrucción 3D»** en el escritorio.
+
+   Se puede repetir. Otras opciones: `-Python <ruta>`, `-SinVerificar`, `-SinAccesoDirecto`.
 3. **Proyector:** Configuración → Sistema → Pantalla → *Extender estas pantallas*; el proyector
    a **1280×800 y 60 Hz**, preferiblemente con escala **100 %**.
 4. **`verificar.bat`** con la cámara y el proyector conectados (equivale a `verificar.py`).
-5. Abre la interfaz con el acceso directo (o `iniciar_interfaz.bat`). Elige el montaje.
+5. Abre la interfaz con el acceso directo (o `iniciar_interfaz.bat`). Comprueba el montaje en la
+   tarjeta Medir y que los indicadores de Cámara y Proyector estén en verde.
 6. ⚙ Ajustes → Proyector → **Medir latencia**. Windows compone las ventanas distinto que Linux:
    no supongas que la latencia es la misma (aquí fueron 4 cuadros).
 7. Prueba con un plano (planitud ≈ 0.5 mm). La calibración viaja con el código y sirve si la

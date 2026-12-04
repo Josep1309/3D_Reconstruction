@@ -5,11 +5,13 @@
 #   .\instalar.bat -PySpin C:\ruta\spinnaker_python-...-cp310-cp310-win_amd64.whl   además PySpin (cámara FLIR)
 #   .\instalar.bat -Python C:\ruta\python.exe         usa ese intérprete para crear el entorno
 #   .\instalar.bat -SinVerificar                      no corre verificar.py al final
+#   .\instalar.bat -Montaje hdmi_dell                 deja en uso ese montaje (hdmi_dell o lightcrafter)
 #
 # Se puede ejecutar varias veces: lo que ya está hecho se omite. Detalles: MANUAL.md §20.9.
 param(
     [string]$Python = "",
     [string]$PySpin = "",
+    [string]$Montaje = "",
     [switch]$SinVerificar,
     [switch]$SinAccesoDirecto
 )
@@ -122,7 +124,17 @@ foreach ($m in @("lightcrafter", "hdmi_dell")) {
 }
 Remove-Item Env:\TESIS_MONTAJE
 
-# ---------------------------------------------------------------- 6. Acceso directo en el escritorio
+# ---------------------------------------------------------------- 6. Montaje en uso
+if ($Montaje) {
+    & $Py -c "import sys; from datos_sistema import configuracion as c, montajes; c.DATOS.mkdir(parents=True, exist_ok=True); montajes.fijar(sys.argv[1])" $Montaje
+    if ($LASTEXITCODE -ne 0) { Fallo "Montaje desconocido: '$Montaje' (usa hdmi_dell o lightcrafter)" }
+    Ok "Montaje en uso: $Montaje"
+} else {
+    $nombre = & $Py -c "from datos_sistema import configuracion as c; print(c.MONTAJE_INFO['nombre'])"
+    Ok "Montaje en uso: $nombre (se cambia en la interfaz o con -Montaje)"
+}
+
+# ---------------------------------------------------------------- 7. Acceso directo en el escritorio
 if (-not $SinAccesoDirecto) {
     try {
         $escritorio = [Environment]::GetFolderPath("Desktop")
@@ -135,7 +147,7 @@ if (-not $SinAccesoDirecto) {
     } catch { Aviso "No se pudo crear el acceso directo: abre iniciar_interfaz.bat directamente." }
 }
 
-# ---------------------------------------------------------------- 7. Verificación
+# ---------------------------------------------------------------- 8. Verificación
 if (-not $SinVerificar) {
     Write-Host ""
     & $Py verificar.py

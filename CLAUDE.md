@@ -19,11 +19,11 @@ de `recursos/Matlab_Codes/Codes/`, que son solo referencia y no se ejecutan. El 
   probarla sin hardware ni tocar datos reales, usa
   `TESIS_DIR_DATOS=<copia> … --sin-navegador` y el modo demo (`"simular": "objeto/<carpeta>"` en
   `POST /api/ejecutar`).
-- Python 3.10 en `.env/`, creado con `./instalar.sh` desde `requirements.txt`: numpy 1.26,
+- Python 3.10 en `.env/`, creado con `./instalar.sh [--montaje hdmi_dell]` desde `requirements.txt`: numpy 1.26,
   **opencv 4.11** y matplotlib, más spinnaker-python (PySpin, solo para capturar).
   - PySpin 4.x exige numpy<2 y OpenCV ≥4.12 exige numpy≥2: **no subas OpenCV**.
   - Se verificó que 4.11 da los mismos resultados que 5.0.
-- **Windows** (MANUAL §20.9): `instalar.bat [-PySpin <whl>]`, `iniciar_interfaz.bat`,
+- **Windows** (MANUAL §20.9): `instalar.bat [-Montaje hdmi_dell] [-PySpin <whl>]`, `iniciar_interfaz.bat`,
   `verificar.bat`; intérprete `.env\Scripts\python.exe`. Lo que cambia entre sistemas está en
   `datos_sistema/compat.py`. Al tocar el código:
   - usa `compat.reemplazar` y no `os.replace` (en Windows falla si otro proceso tiene abierto el
