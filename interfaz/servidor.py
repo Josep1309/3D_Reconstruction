@@ -344,6 +344,13 @@ class Manejador(BaseHTTPRequestHandler):
                 if ejecucion.estado()["ejecutando"]:
                     raise RuntimeError("hay un proceso en curso: espera a que termine")
                 return self._json(archivos.borrar_poses(cat, poses))
+            if url.path == "/api/franjas":  # forma de las franjas del montaje HDMI (⚙ Ajustes → Proyector)
+                from datos_sistema import montajes
+
+                if ejecucion.estado()["ejecutando"]:
+                    raise RuntimeError("hay un proceso en curso: espera a que termine")
+                cuerpo = self._cuerpo()
+                return self._json(montajes.fijar_franjas(str(cuerpo.get("tipo", "")), cuerpo.get("gamma", 1.0)))
             if url.path == "/api/montaje":  # cambia el montaje y reinicia el servidor (todo lee la configuración al arrancar)
                 from datos_sistema import montajes
 

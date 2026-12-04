@@ -144,6 +144,7 @@ function pintarEjecucion(e) {
   $("#b-ejecutar").disabled = e.ejecutando;
   $("#b-previa").disabled = e.ejecutando;
   $("#aj-lightcrafter").disabled = $("#aj-patrones").disabled = $("#aj-latencia").disabled = e.ejecutando;
+  for (const b of $$(".segmentado.franjas button, #aj-gamma")) b.disabled = e.ejecutando;
   $("#m-montaje").disabled = e.ejecutando;
   $("#b-borrar-pose").disabled = e.ejecutando || !est.pose;
   $("#b-detener").classList.toggle("oculto", !e.ejecutando || previa);
@@ -867,12 +868,33 @@ function pintarMontaje() {
   for (const x of est.config.montajes) sel.appendChild(new Option(x.nombre, x.id));
   sel.value = m.id;
   $("#m-montaje-info").textContent = t("montaje_info", { w: m.proyector[0], h: m.proyector[1], b: m.bits_gray, n: m.imagenes_por_ciclo }) +
-    (m.proyeccion === "hdmi" ? " · " + t("montaje_latencia", { n: m.latencia_cuadros }) : "");
+    (m.proyeccion === "hdmi" ? " · " + t("montaje_latencia", { n: m.latencia_cuadros }) : "") +
+    " · " + t(m.franjas === "sinusoidales" ? "franjas_info_seno" : "franjas_info_bin");
+  pintarFranjas();
   for (const el of $$("[data-proyeccion]")) el.classList.toggle("oculto", el.dataset.proyeccion !== m.proyeccion);
   const med = m.medido;
   $("#aj-latencia-info").textContent = med
     ? t("aj_latencia_medida", { c: Math.max(...med.cuadros), r: med.recomendada, hz: med.disparos_hz ? med.disparos_hz.toFixed(1) : "?" })
     : t("aj_latencia_sin");
+}
+
+// ⚙ Ajustes → Proyector (solo HDMI): franjas binarias o sinusoidales, y la gamma para compensarlas
+function pintarFranjas() {
+  const m = est.config.montaje;
+  for (const b of $$(".segmentado.franjas button")) b.classList.toggle("activo", b.dataset.franjas === m.franjas);
+  const seno = m.franjas === "sinusoidales";
+  $(".aj-gamma").classList.toggle("oculto", !seno);
+  if (document.activeElement !== $("#aj-gamma")) $("#aj-gamma").value = String(m.gamma ?? 1);
+  $("#aj-franjas-info").textContent = t(seno ? "franjas_nota_seno" : "franjas_nota_bin");
+}
+
+async function cambiarFranjas(tipo, gamma = est.config.montaje.gamma ?? 1) {
+  if (est.ejec.ejecutando) return;
+  try {
+    Object.assign(est.config.montaje, await api("/api/franjas", { tipo, gamma }));
+    agregarLog(`[OK] ${t("franjas_log", { f: t(`franjas_${est.config.montaje.franjas}`), g: est.config.montaje.gamma })}`);
+  } catch (err) { alert(t("error_x", { m: err.message })); }
+  pintarMontaje();
 }
 
 async function cambiarMontaje(ev) {
@@ -1066,6 +1088,12 @@ async function iniciar() {
     ejecutar({ latencia: true, etapas: {}, simular: $("#m-demo").checked ? "demo" : null });
   });
   $("#m-montaje").addEventListener("change", cambiarMontaje);
+  for (const b of $$(".segmentado.franjas button")) b.addEventListener("click", () => cambiarFranjas(b.dataset.franjas));
+  $("#aj-gamma").addEventListener("change", (e) => {
+    const g = parseFloat(String(e.target.value).replace(",", "."));
+    if (Number.isFinite(g)) cambiarFranjas(est.config.montaje.franjas, g); else pintarFranjas();
+  });
+  $("#aj-gamma").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
   for (const b of $$("#pasos button[data-paso]")) b.addEventListener("click", () => mostrarPaso(b.dataset.paso));
   $("#diag-boton").addEventListener("click", (e) => { e.stopPropagation(); abrirMenuDiag($("#diag-menu").classList.contains("oculto")); });
   document.addEventListener("click", (e) => { if (!e.target.closest("#diag")) abrirMenuDiag(false); });

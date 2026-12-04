@@ -549,7 +549,8 @@ def nuevo_proceso(plan: list[tuple[str, int]], salida: Path = cfg.DIR_CAPTURAS, 
     nombre = rutas.nombre_proceso(datetime.now(), etiqueta=nombre_usuario)
     carpeta = salida / nombre
     carpeta.mkdir(parents=True, exist_ok=False)
-    datos = {"proceso": nombre, "montaje": cfg.MONTAJE,
+    datos = {"proceso": nombre, "montaje": cfg.MONTAJE, "franjas": cfg.FRANJAS,
+             **({"gamma": cfg.HDMI_GAMMA} if cfg.FRANJAS == "sinusoidales" else {}),
              **({"nombre": nombre_usuario.strip()[:80]} if (nombre_usuario or "").strip() else {}),
              "inicio": datetime.now().isoformat(timespec="seconds"),
              "plan": {c: n for c, n in plan}, "capturas": {}, "poses": {}}
@@ -618,7 +619,17 @@ def capturar_poses(
     if hdmi:  # el PC proyecta los patrones; la cámara se dispara con el VSYNC
         from captura import proyector_hdmi
 
-        patrones = proyector_hdmi.cargar_patrones() * max(ciclos, 1)
+        try:
+            patrones = proyector_hdmi.cargar_patrones()
+        except (FileNotFoundError, ValueError):  # p. ej. recién se eligió otro tipo de franja
+            from captura import secuencia_patrones as sp
+
+            sp.guardar_secuencia(sp.crear_secuencia_completa())
+            print(f"[OK] Patrones ({cfg.FRANJAS}) generados en {cfg.DIR_PATRONES}", flush=True)
+            patrones = proyector_hdmi.cargar_patrones()
+        print(f"[INFO] Franjas {cfg.FRANJAS}" + (f" (gamma {cfg.HDMI_GAMMA:g})" if cfg.FRANJAS == "sinusoidales" else ""),
+              flush=True)
+        patrones = patrones * max(ciclos, 1)
         proyector_ctx = (proyector_hdmi.ProyectorSimulado() if getattr(camara, "simulada", False)
                          else proyector_hdmi.ProyectorHDMI())
     else:

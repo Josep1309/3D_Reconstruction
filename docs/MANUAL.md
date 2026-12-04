@@ -236,6 +236,22 @@ encuadrar.
 7. **Ajustar los umbrales:** los de la fase parten de γ ≥ 0.10 en X e Y (píxeles cuadrados, sin
    el poco contraste del DMD en diamante). Ajústalos en ⚙ con las primeras capturas de plano.
 
+**Franjas binarias o sinusoidales** (⚙ Ajustes → Proyector → *Tipo de franjas*, solo HDMI). Por
+defecto son **binarias**: onda cuadrada 0/255 de 18 px, como en el LightCrafter (un DMD de 1 bit no
+puede otra cosa). El desenfoque y los 18 corrimientos las vuelven casi sinusoidales: el cálculo de
+fase con N pasos solo se contamina con los armónicos N±1 (17.º y 19.º), mínimos en una onda cuadrada.
+Con **sinusoidales** se proyecta una sinusoide de 8 bits **en fase con la fundamental de la onda
+cuadrada** (máximo en el centro de la franja blanca, c = 4 px): se decodifica igual, con la misma
+calibración, y la prueba de los patrones da < 0.02 px (solo el redondeo a 8 bits). El código Gray
+sigue siendo binario.
+- **Gamma del proyector:** se proyecta 255·I^(1/γ) para que el proyector muestre la sinusoide I.
+  1 = sin corrección (por defecto). Con 18 corrimientos la gamma no afecta la fase (0.000 px
+  simulado con γ = 2.2 sin corregir); importaría con pocos corrimientos: con 4, 0.03 px, y con 3,
+  0.8 px sin corrección frente a 0.01 px corregida.
+- Cada forma (y gamma) tiene su carpeta de patrones (`hdmi_dell_1280x800_seno[_g2.20]`), que la
+  captura genera si falta. El `proceso.json` guarda `franjas` (y `gamma`); la elección queda en
+  `montaje.json`.
+
 **Modo demo:** con el montaje HDMI no se abre el proyector ni la cámara. Una cámara simulada «ve»
 los patrones como un plano frente a ella, y sirve para probar captura, organizar y fases sin el
 montaje. Con ella la decodificación de los 7 bits es exacta: u_p y v_p coinciden con la columna y

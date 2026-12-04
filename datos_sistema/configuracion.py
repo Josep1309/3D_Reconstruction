@@ -204,6 +204,16 @@ CAM_TRIGGER_OVERLAP = "Off"
 # proyector; se mide con «Medir latencia» en ⚙ Ajustes → Proyector)
 HDMI_PANTALLA = "auto"
 HDMI_LATENCIA_CUADROS = 3
+# Forma de las franjas de los corrimientos (el código Gray siempre es binario):
+#   "binarias"     -> onda cuadrada 0/255 (la única posible en el LightCrafter, DMD de 1 bit)
+#   "sinusoidales" -> 8 bits, solo por HDMI. Está en fase con la fundamental de la onda cuadrada
+#                     (máximo en el centro de la franja blanca), así que la decodificación es la misma
+# Se elige por montaje en ⚙ Ajustes → Proyector (<DATOS>/montaje.json) y queda en el proceso.json.
+FRANJAS = "binarias"
+# Gamma del proyector para pre-compensar las sinusoidales: se proyecta 255·I^(1/γ) para que salga I.
+# 1.0 = sin corrección. Con 18 corrimientos la fase casi no depende del gamma (los armónicos que
+# genera se cancelan); importa si se usan pocos corrimientos.
+HDMI_GAMMA = 1.0
 
 
 def _leer_montaje_json() -> dict:
@@ -223,11 +233,18 @@ MONTAJE = MONTAJE if MONTAJE in MONTAJES else "lightcrafter"
 HDMI_LATENCIA_CUADROS = int(_MONTAJE_JSON.get("latencia_cuadros", {}).get(MONTAJE, HDMI_LATENCIA_CUADROS))
 MONTAJE_INFO = MONTAJES[MONTAJE]
 globals().update(MONTAJE_INFO["parametros"])
+if MONTAJE_INFO["proyeccion"] == "hdmi":
+    FRANJAS = _MONTAJE_JSON.get("franjas", {}).get(MONTAJE, FRANJAS)
+    FRANJAS = FRANJAS if FRANJAS in ("binarias", "sinusoidales") else "binarias"
+    HDMI_GAMMA = float(_MONTAJE_JSON.get("gamma", {}).get(MONTAJE, HDMI_GAMMA))
 # derivados que dependen del montaje
 IMAGENES_POR_ORIENTACION = N_PASOS + N_BITS_GRAY
 IMAGENES_POR_CICLO = 2 * IMAGENES_POR_ORIENTACION + 2
 if MONTAJE != "lightcrafter":
-    DIR_PATRONES = RAIZ / "recursos" / "patterns" / f"{MONTAJE}_{PROYECTOR_ANCHO}x{PROYECTOR_ALTO}"
+    # cada forma de franja (y gamma) en su carpeta: cambiar de una a otra no obliga a regenerar
+    DIR_PATRONES = RAIZ / "recursos" / "patterns" / (
+        f"{MONTAJE}_{PROYECTOR_ANCHO}x{PROYECTOR_ALTO}"
+        + ("" if FRANJAS == "binarias" else "_seno" + ("" if HDMI_GAMMA == 1.0 else f"_g{HDMI_GAMMA:.2f}")))
     if not os.environ.get("TESIS_DIR_CALIBRACION"):
         DIR_CALIBRACION = RAIZ / "calibraciones" / MONTAJE
 

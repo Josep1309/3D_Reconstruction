@@ -47,6 +47,29 @@ def generar_patrones_binarios(
 
     return patrones
 
+def generar_patrones_sinusoidales(width, height, periodo=18, num_pasos=18, orientacion="vertical", gamma=1.0):
+    """Franjas sinusoidales de 8 bits, en fase con la fundamental de `generar_patrones_binarios`.
+
+    La onda cuadrada es blanca donde (x + n) mod P < P/2: su centro (y el máximo de su fundamental)
+    está en c = (ceil(P/2) - 1) / 2. La sinusoide I = (1 + cos(2*pi*(x + n - c)/P)) / 2 tiene el
+    máximo en el mismo lugar, así que `fase.py` la decodifica sin cambios. Con `gamma` != 1 se
+    proyecta 255·I^(1/gamma) para que el proyector, con esa gamma, muestre I.
+    """
+    if orientacion not in ("vertical", "horizontal"):
+        raise ValueError("Orientación debe ser 'vertical' o 'horizontal'")
+    centro = (np.ceil(periodo / 2.0) - 1.0) / 2.0
+    largo = width if orientacion == "vertical" else height
+    t = np.arange(largo, dtype=np.float64)
+    patrones = []
+    for i in range(num_pasos):
+        shift = i * periodo / num_pasos
+        intensidad = 0.5 * (1.0 + np.cos(2.0 * np.pi * (t + shift - centro) / periodo))
+        perfil = np.round(255.0 * intensidad ** (1.0 / gamma)).astype(np.uint8)
+        patrones.append(np.tile(perfil, (height, 1)) if orientacion == "vertical"
+                        else np.tile(perfil[:, np.newaxis], (1, width)))
+    return patrones
+
+
 # --- Generación y guardado ---
 if __name__ == "__main__":
     from pathlib import Path

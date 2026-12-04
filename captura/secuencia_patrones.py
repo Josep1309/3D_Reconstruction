@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 from datos_sistema import configuracion as cfg
-from captura.patterns import generar_patrones_binarios
+from captura.patterns import generar_patrones_binarios, generar_patrones_sinusoidales
 
 
 ANCHO = cfg.PROYECTOR_ANCHO
@@ -67,8 +67,13 @@ def crear_secuencia_completa(
     periodo: int = PERIODO,
     directorio: Path = DIRECTORIO_SALIDA,
     nombres: Mapping[str, str] | None = None,
+    franjas: str | None = None,
+    gamma: float | None = None,
 ) -> list[tuple[Path, str, np.ndarray, bool, bool]]:
     """Devuelve todos los patrones para guardarlos en una sola carpeta.
+
+    ``franjas`` = "binarias" o "sinusoidales" (por defecto, ``cfg.FRANJAS``); el código Gray y los
+    uniformes son siempre binarios.
 
     ``nombres`` permite cambiar el prefijo de cada grupo. Sus claves son:
     ``binaria_vertical``, ``binaria_horizontal``, ``gray_vertical``,
@@ -88,9 +93,14 @@ def crear_secuencia_completa(
     secuencia = []
 
     for orientacion in ("horizontal", "vertical"):
-        binarios = crear_patrones_binarios_1px(
-            ancho, alto, periodo, orientacion
-        )
+        if (franjas or cfg.FRANJAS) == "sinusoidales":
+            binarios = generar_patrones_sinusoidales(
+                ancho, alto, periodo, periodo, orientacion, cfg.HDMI_GAMMA if gamma is None else gamma
+            )
+        else:
+            binarios = crear_patrones_binarios_1px(
+                ancho, alto, periodo, orientacion
+            )
         secuencia.extend(
             (
                 directorio,

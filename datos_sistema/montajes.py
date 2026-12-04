@@ -32,7 +32,36 @@ def info() -> dict:
     return {"id": cfg.MONTAJE, **{k: cfg.MONTAJE_INFO[k] for k in ("nombre", "proyeccion", "disparo")},
             "proyector": [cfg.PROYECTOR_ANCHO, cfg.PROYECTOR_ALTO], "bits_gray": cfg.N_BITS_GRAY,
             "imagenes_por_ciclo": cfg.IMAGENES_POR_CICLO, "latencia_cuadros": cfg.HDMI_LATENCIA_CUADROS,
-            "medido": leer().get("medido", {}).get(cfg.MONTAJE)}
+            "medido": leer().get("medido", {}).get(cfg.MONTAJE), **franjas()}
+
+
+def franjas() -> dict:
+    """Tipo de franja y gamma del montaje en uso, leídos del archivo (pueden cambiar sin reiniciar)."""
+    if cfg.MONTAJE_INFO["proyeccion"] != "hdmi":
+        return {"franjas": "binarias", "gamma": 1.0}
+    datos = leer()
+    tipo = datos.get("franjas", {}).get(cfg.MONTAJE, "binarias")
+    return {"franjas": tipo if tipo in ("binarias", "sinusoidales") else "binarias",
+            "gamma": float(datos.get("gamma", {}).get(cfg.MONTAJE, 1.0))}
+
+
+def fijar_franjas(tipo: str, gamma: float = 1.0) -> dict:
+    """Elige la forma de las franjas del montaje HDMI en uso. Los patrones de cada forma van en su
+    carpeta y la captura los genera si faltan. Cada etapa del pipeline lee esto al empezar."""
+    from datos_sistema import sesiones
+
+    if cfg.MONTAJE_INFO["proyeccion"] != "hdmi":
+        raise ValueError("el LightCrafter solo proyecta franjas binarias (DMD de 1 bit)")
+    if tipo not in ("binarias", "sinusoidales"):
+        raise ValueError(f"tipo de franja desconocido: {tipo}")
+    gamma = float(gamma)
+    if not 0.3 <= gamma <= 4.0:
+        raise ValueError("la gamma debe estar entre 0.3 y 4")
+    datos = leer()
+    datos.setdefault("franjas", {})[cfg.MONTAJE] = tipo
+    datos.setdefault("gamma", {})[cfg.MONTAJE] = round(gamma, 2)
+    sesiones.escribir_json(RUTA, datos)
+    return franjas()
 
 
 def fijar(montaje: str) -> None:

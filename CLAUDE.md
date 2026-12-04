@@ -135,6 +135,9 @@ Las etapas corren en un orden fijo desde `pipeline.py` (`ETAPAS`):
   - Cada montaje tiene calibración (`calibraciones/<id>/`), patrones y `ajustes_<id>.json` propios.
   - `proceso.json` guarda el montaje, y `sesiones.configuracion_vigente` solo ve el montaje en uso.
   - Cambiarlo en la interfaz reinicia el servidor (`os.execv`).
+  - Franjas del HDMI: `FRANJAS` = "binarias" o "sinusoidales" (`montaje.json`, ⚙ Proyector).
+    La sinusoide está en fase con la fundamental de la onda cuadrada, así que `fase.py` no cambia.
+    `HDMI_GAMMA` la pre-compensa. Patrones en `…_seno[_gX]`, generados al capturar si faltan.
   - La captura HDMI está en `captura/proyector_hdmi.py` y `CamaraFLIR.capturar_sincronizado`
     (vaciar búfer + latencia + 1 cuadro). Hay cámara simulada `CamaraSimuladaHDMI` para el demo.
 - **Configuración elegida + capturas nuevas:** `configuracion_elegida.json` guarda `fijada`. Las

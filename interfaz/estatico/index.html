@@ -779,6 +779,18 @@
             <button type="button" id="aj-lightcrafter" data-i18n="aj_lightcrafter">Configurar el LightCrafter</button>
             <small data-i18n="corta_lightcrafter"></small>
           </div>
+          <div class="aj-accion aj-franjas" data-proyeccion="hdmi">
+            <span class="aj-nombre"><span data-i18n="aj_franjas">Tipo de franjas</span>
+              <button type="button" class="ayuda" data-i18n-ayuda="ayuda_franjas" data-i18n-etiqueta="aj_franjas">?</button></span>
+            <div class="segmentado franjas" role="group" data-i18n-aria="aj_franjas" aria-label="Tipo de franjas">
+              <button type="button" data-franjas="binarias" data-i18n="franjas_binarias">Binarias</button>
+              <button type="button" data-franjas="sinusoidales" data-i18n="franjas_sinusoidales">Sinusoidales</button>
+            </div>
+            <label class="aj-gamma"><span data-i18n="aj_gamma">Gamma del proyector</span>
+              <input id="aj-gamma" type="text" inputmode="decimal" maxlength="4" autocomplete="off">
+              <button type="button" class="ayuda" data-i18n-ayuda="ayuda_gamma" data-i18n-etiqueta="aj_gamma">?</button></label>
+            <small id="aj-franjas-info"></small>
+          </div>
           <div class="aj-accion" data-proyeccion="hdmi">
             <button type="button" id="aj-latencia" data-i18n="aj_latencia">Medir la latencia del proyector</button>
             <small id="aj-latencia-info"></small>
